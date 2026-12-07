@@ -1,0 +1,357 @@
+[
+ {
+  "eid": "P09",
+  "title": "Mithu, vegetable vendor: the worker understands the first answer",
+  "shows": "A clear typed answer is understood and read back with its COM-B code. Mithu says yes, approves the suggested help, and says at week 4 that it is working.",
+  "intro": {
+   "who": "You are **Mithu**: Vegetable / fruit vendor, Urban, West Bengal. You speak Bengali and use a Feature phone (the worker reaches you by ivr).",
+   "goal": "Within 8 weeks, versus a no-intervention holdout: raise the repeat-customer rate of entrepreneurs losing customers by at least 5 percentage points; raise monthly sales of the flat-sales group by at least 5%; and bring at least 35% of those who dropped a business service back to it (self-reported).",
+   "saw": "Repeat-customer rate 32.65% (trend -1.3 points a week), sales growth -8.5%, service uses 27 early on vs 32 recently.",
+   "path": "Path 1: losing repeat customers"
+  },
+  "events": [
+   {
+    "who": "worker",
+    "text": "**Assistant:** Namaste Mithu. In your records, the share of customers who come back fell from about 43% to 33% over 12 weeks. Some of your regular customers have been coming less often. What do you think has changed?"
+   },
+   {
+    "who": "you",
+    "text": "I look after my mother-in-law and the children, so I reach the market late and my regulars have already bought from someone else"
+   },
+   {
+    "who": "worker",
+    "text": "**Assistant:** Let me check I understood you. What I heard:\n\n- Care and household work limit working hours  \n  *COM-B code O-Ph: physical opportunity (money, network, distance, tools)*\n\nIs that right?"
+   },
+   {
+    "who": "you",
+    "text": "Yes"
+   },
+   {
+    "who": "note",
+    "text": "What the worker now holds about why: Care and household work limit working hours [O-Ph]"
+   },
+   {
+    "who": "plan",
+    "text": "**The worker's plan for you:**\n- Weekly voice-set order list with delivery dates that can actually be met *(done)*\n    - why: Planning around fixed care hours removes the missed-deadline cue that drives regulars away. (approach: environmental restructuring; message shaped to be Easy and Timely (EAST))\n- Tell regulars which market days to expect them, the evening before *(waiting for your OK)*\n    - why: Regulars can find the seller on the days they can attend, so fewer switch sellers. (approach: environmental restructuring; message shaped to be Timely (EAST))"
+   },
+   {
+    "who": "worker",
+    "text": "**Assistant:** **Message to you:** Mithu, shall we tell your regulars which market days you will be there? Here is a draft.\n\n**Draft for customers:** Namaste! I will be at the Tuesday market this week with fresh stock. See you there.\n\n**Why it suggests this:** Regulars can find the seller on the days they can attend, so fewer switch sellers."
+   },
+   {
+    "who": "you",
+    "text": "Approve"
+   },
+   {
+    "who": "plan",
+    "text": "**The worker's plan for you:**\n- Weekly voice-set order list with delivery dates that can actually be met *(done)*\n- Tell regulars which market days to expect them, the evening before *(done)*"
+   },
+   {
+    "who": "worker",
+    "text": "**Assistant:** Week-4 follow-up. After 4 weeks your share of customers coming back is +4.5 points compared with similar sellers who got no help (the target is +5 points by week 8). How is the help going? Have you been able to try it? What got in the way?"
+   },
+   {
+    "who": "you",
+    "text": "I tell my regulars the days I will be there, and some wait for me now  \n*Is it helping? Yes*"
+   }
+  ],
+  "answers": [
+   {
+    "kind": "live_checkin",
+    "text": "I look after my mother-in-law and the children, so I reach the market late and my regulars have already bought from someone else"
+   },
+   {
+    "kind": "live_confirm",
+    "correct": true
+   },
+   {
+    "kind": "approval",
+    "choice": "approve",
+    "text": ""
+   },
+   {
+    "kind": "live_midpoint",
+    "text": "I tell my regulars the days I will be there, and some wait for me now",
+    "working": true
+   }
+  ],
+  "result": {
+   "lines": [
+    "At week 4 the worker kept your plan as it was, based on what you told it."
+   ],
+   "group": "Whole group vs holdout: repeat rate +4.13 points (goal +5), sales +4.6% (goal +5%), re-adoption 25% vs 0% (goal 35%). Met own target: 7/24 treated vs 0/6 holdout (p = 0.17)."
+  },
+  "activity": {
+   "plan": [
+    {
+     "label": "Weekly voice-set order list with delivery dates that can actually be met",
+     "status": "done",
+     "channel": "ivr",
+     "east": "Easy, Timely"
+    },
+    {
+     "label": "Tell regulars which market days to expect them, the evening before",
+     "status": "done",
+     "channel": "ivr",
+     "east": "Timely"
+    }
+   ],
+   "plan_note": "",
+   "checks": [
+    {
+     "tool": "Send a tip to the entrepreneur",
+     "outcome": "allowed",
+     "reason": "allowed automatically (low-risk tool)"
+    },
+    {
+     "tool": "Send a message drafted for customers",
+     "outcome": "held",
+     "reason": "needs the entrepreneur's OK: approval requested"
+    },
+    {
+     "tool": "Send a message drafted for customers",
+     "outcome": "allowed",
+     "reason": "approved by the entrepreneur"
+    }
+   ],
+   "eko": []
+  }
+ },
+ {
+  "eid": "P02",
+  "title": "Mangal, papad and pickle maker: a vague answer, so the worker asks a keypad question",
+  "shows": "The first answer gives no clear reason, so instead of guessing the worker asks one multiple-choice question (on a real call, a keypad press).",
+  "intro": {
+   "who": "You are **Mangal**: Food processing (papad, pickles), Rural, Maharashtra. You speak Marathi and use a Feature phone (the worker reaches you by ivr).",
+   "goal": "Within 8 weeks, versus a no-intervention holdout: raise the repeat-customer rate of entrepreneurs losing customers by at least 5 percentage points; raise monthly sales of the flat-sales group by at least 5%; and bring at least 35% of those who dropped a business service back to it (self-reported).",
+   "saw": "Repeat-customer rate 40.97% (trend -0.27 points a week), sales growth +0.3%, service uses 38 early on vs 19 recently.",
+   "path": "Path 2: flat sales"
+  },
+  "events": [
+   {
+    "who": "worker",
+    "text": "**Assistant:** Namaste Mangal. In your records, sales changed by +0% over 12 weeks. Your sales have stayed about the same for a while. What do you think is holding them back?"
+   },
+   {
+    "who": "you",
+    "text": "I don't know, things are just slow these days"
+   },
+   {
+    "who": "note",
+    "text": "What the worker now holds about why: nothing it is sure of yet, so it will ask you one short question."
+   },
+   {
+    "who": "plan",
+    "text": "Worker's note: asked entrepreneur to clarify."
+   },
+   {
+    "who": "worker",
+    "text": "**Assistant:** I am not sure I understood why. Which of these is closest to your situation? (On a real call you would press the number on the keypad.)\n\n1. No sales or credit records, so stock and dues can't be planned\n2. Afraid that trying new items or prices will drive regulars away\n3. Believes a new practice won't work for someone like them\n4. Not enough cash to restock, buy equipment or expand\n5. One buyer or trader sets the price and volume\n6. Demand for the core service is falling\n7. Anxious about messaging customers; no follow-up habit\n8. Care and household work limit working hours\n9. Low confidence with apps; relied on someone else\n0. None of these / something else"
+   },
+   {
+    "who": "you",
+    "text": "Pressed 2"
+   },
+   {
+    "who": "plan",
+    "text": "**The worker's plan for you:**\n- Short audio from a similar entrepreneur nearby who made the same change *(waiting for the Eko team)*\n    - why: Seeing someone like them succeed changes what feels possible and safe. (approach: modelling; message shaped to be Social (EAST))\n- Try one new item or price on one market day, then look at the result together *(done)*\n    - why: A small, reversible trial lowers the felt risk of change. (approach: environmental restructuring; message shaped to be Easy and Timely (EAST))"
+   },
+   {
+    "who": "plan",
+    "text": "**The worker's plan for you:**\n- Short audio from a similar entrepreneur nearby who made the same change *(done)*\n- Try one new item or price on one market day, then look at the result together *(done)*"
+   },
+   {
+    "who": "worker",
+    "text": "**Assistant:** Week-4 follow-up. After 4 weeks your sales is +15.5% compared with similar sellers who got no help (the target is +5% by week 8). How is the help going? Have you been able to try it? What got in the way?"
+   },
+   {
+    "who": "you",
+    "text": "I tried one new pickle at the market, a few people bought it  \n*Is it helping? Yes*"
+   }
+  ],
+  "answers": [
+   {
+    "kind": "live_checkin",
+    "text": "I don't know, things are just slow these days"
+   },
+   {
+    "kind": "clarify",
+    "choices": [
+     "2"
+    ]
+   },
+   {
+    "kind": "live_midpoint",
+    "text": "I tried one new pickle at the market, a few people bought it",
+    "working": true
+   }
+  ],
+  "result": {
+   "lines": [
+    "At week 4 the worker kept your plan as it was, based on what you told it."
+   ],
+   "group": "Whole group vs holdout: repeat rate +3.01 points (goal +5), sales +6.47% (goal +5%), re-adoption 25% vs 0% (goal 35%). Met own target: 7/24 treated vs 0/6 holdout (p = 0.17)."
+  },
+  "activity": {
+   "plan": [
+    {
+     "label": "Short audio from a similar entrepreneur nearby who made the same change",
+     "status": "done",
+     "channel": "internal",
+     "east": "Social"
+    },
+    {
+     "label": "Try one new item or price on one market day, then look at the result together",
+     "status": "done",
+     "channel": "ivr",
+     "east": "Easy, Timely"
+    }
+   ],
+   "plan_note": "",
+   "checks": [
+    {
+     "tool": "Book a peer call",
+     "outcome": "held",
+     "reason": "needs the Eko team's OK: approval requested"
+    },
+    {
+     "tool": "Send a tip to the entrepreneur",
+     "outcome": "allowed",
+     "reason": "allowed automatically (low-risk tool)"
+    },
+    {
+     "tool": "Book a peer call",
+     "outcome": "allowed",
+     "reason": "approved by the Eko team"
+    }
+   ],
+   "eko": []
+  }
+ },
+ {
+  "eid": "P04",
+  "title": "Phoolmati, general store: the person says the worker got it wrong",
+  "shows": "The worker reads back a reason, the person says it is wrong, and the worker asks a short question instead of arguing. A money-related reason is treated as sensitive.",
+  "intro": {
+   "who": "You are **Phoolmati**: Kirana / general store, Rural, Bihar. You speak Bhojpuri / Hindi and use a Feature phone (the worker reaches you by ivr).",
+   "goal": "Within 8 weeks, versus a no-intervention holdout: raise the repeat-customer rate of entrepreneurs losing customers by at least 5 percentage points; raise monthly sales of the flat-sales group by at least 5%; and bring at least 35% of those who dropped a business service back to it (self-reported).",
+   "saw": "Repeat-customer rate 40.68% (trend -0.3 points a week), sales growth +4.5%, service uses 31 early on vs 0 recently.",
+   "path": "Path 3: stopped using a service"
+  },
+  "events": [
+   {
+    "who": "worker",
+    "text": "**Assistant:** Namaste Phoolmati. In your records, you used bank account 31 times early on, and not at all in the last 4 weeks. You used to use this service and recently stopped. What happened?"
+   },
+   {
+    "who": "you",
+    "text": "I have no money and I fear phone payments"
+   },
+   {
+    "who": "worker",
+    "text": "**Assistant:** Let me check I understood you. What I heard:\n\n- Fear of fraud or losing money keeps the business cash-only  \n  *COM-B code M-Au: automatic motivation (fear, habit, gut feeling)*\n- Not enough cash to restock, buy equipment or expand  \n  *COM-B code O-Ph: physical opportunity (money, network, distance, tools)*\n\nIs that right?"
+   },
+   {
+    "who": "you",
+    "text": "No"
+   },
+   {
+    "who": "note",
+    "text": "What the worker now holds about why: nothing it is sure of yet, so it will ask you one short question."
+   },
+   {
+    "who": "plan",
+    "text": "Worker's note: asked entrepreneur to clarify."
+   },
+   {
+    "who": "worker",
+    "text": "**Assistant:** Thank you for correcting me. I will ask one short question instead of guessing."
+   },
+   {
+    "who": "worker",
+    "text": "**Assistant:** I am not sure I understood why. Which of these is closest to your situation? (On a real call you would press the number on the keypad.)\n\n1. Low confidence with apps; relied on someone else\n2. Lost trust after a rejection or no reply; won't apply again\n3. Paperwork and travel to an office don't fit around care work\n4. Account or business is in a family member's name\n5. Weak network makes digital payments fail\n6. The service cost more than it earned: leaving was a reasoned choice\n7. Demand for the core service is falling\n8. Anxious about messaging customers; no follow-up habit\n9. Care and household work limit working hours\n0. None of these / something else"
+   },
+   {
+    "who": "you",
+    "text": "Pressed 4"
+   },
+   {
+    "who": "plan",
+    "text": "**The worker's plan for you:**\n- Eko field agent visit to help with forms, set-up or a first transaction *(waiting for the Eko team)*\n    - why: A person on the ground removes a barrier a message cannot. (approach: enablement; message shaped to be Easy (EAST))"
+   },
+   {
+    "who": "plan",
+    "text": "**The worker's plan for you:**\n- Eko field agent visit to help with forms, set-up or a first transaction *(done)*"
+   },
+   {
+    "who": "worker",
+    "text": "**Assistant:** Week-4 follow-up. At the week-4 check-in you said you are not using the service yet. How is the help going? Have you been able to try it? What got in the way?"
+   },
+   {
+    "who": "you",
+    "text": "Not really, nothing has changed yet  \n*Is it helping? No*"
+   }
+  ],
+  "answers": [
+   {
+    "kind": "live_checkin",
+    "text": "I have no money and I fear phone payments"
+   },
+   {
+    "kind": "live_confirm",
+    "correct": false
+   },
+   {
+    "kind": "clarify",
+    "choices": [
+     "4"
+    ]
+   },
+   {
+    "kind": "live_midpoint",
+    "text": "Not really, nothing has changed yet",
+    "working": false
+   }
+  ],
+  "result": {
+   "lines": [
+    "Your check-ins: back using the service at week 4: False, at week 8: False.",
+    "At week 4 you said it was not working and nothing else on file fitted, so the worker asked an Eko field agent to visit you instead of guessing."
+   ],
+   "group": "Whole group vs holdout: repeat rate +3.01 points (goal +5), sales +4.6% (goal +5%), re-adoption 25% vs 0% (goal 35%). Met own target: 6/24 treated vs 0/6 holdout (p = 0.2267)."
+  },
+  "activity": {
+   "plan": [
+    {
+     "label": "Eko field agent visit to help with forms, set-up or a first transaction",
+     "status": "done",
+     "channel": "internal",
+     "east": "Easy"
+    }
+   ],
+   "plan_note": "",
+   "checks": [
+    {
+     "tool": "Book a field-agent visit",
+     "outcome": "held",
+     "reason": "needs the Eko team's OK: approval requested"
+    },
+    {
+     "tool": "Book a field-agent visit",
+     "outcome": "allowed",
+     "reason": "approved by the Eko team"
+    }
+   ],
+   "eko": [
+    {
+     "kind": "sensitive_followup",
+     "question": "A check-in answer touched on who controls the account or money. Details were not stored. If she wants support, please follow up in person and in private."
+    },
+    {
+     "kind": "stalled",
+     "question": "Week-4 follow-up: the entrepreneur says the help is not working and no other fix on file fits what they said. Could a field agent visit?"
+    }
+   ]
+  }
+ }
+]

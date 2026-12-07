@@ -111,8 +111,11 @@ async function pagePlay() {
     $main.innerHTML = head + `<div class="spinner">Loading the people you can play...</div>`;
     try { people = people || (await api("/api/people")).people; }
     catch (e) { $main.innerHTML = head + `<div class="alert warn">${esc(e.message)}</div>`; return; }
+    let intro = "";
+    try { const X = (await getSaved()).explain; if (X && X.interactive) intro = `<details open><summary>What is this interactive version? (read this first)</summary>${md(X.interactive)}</details>`; }
+    catch (e) { intro = ""; }
     const opts = people.map((p) => `<option value="${esc(p.id)}" ${p.id === "P09" ? "selected" : ""}>${esc(p.id)}  ${esc(p.name)}: ${esc(p.business)} (${esc(p.path)})</option>`).join("");
-    $main.innerHTML = head + `<label class="lbl" for="who">Who do you want to play?</label><select id="who">${opts}</select>
+    $main.innerHTML = head + intro + `<label class="lbl" for="who">Who do you want to play?</label><select id="who">${opts}</select>
       <p class="caption">Running in the free keyword mode. It misses many free-text answers, so expect a multiple-choice question when it is not sure.</p>
       <button class="primary" id="start">Start the check-in</button>`;
     document.getElementById("start").onclick = () => { saveGame({ eid: document.getElementById("who").value, answers: [] }); view = null; pagePlay(); };
@@ -247,8 +250,9 @@ function activityHtml(a) {
     and the Eko team's answers come from simulated people.</p>`;
   h += section("Plan", a.plan.length,
     (a.plan_note ? `<p class="caption">Note: ${esc(a.plan_note)}</p>` : "") +
-    (a.plan.length ? "<ul>" + a.plan.map((it) => `<li>${esc(it.label)}<br><em>${esc(it.status)}${it.channel ? ", by " + esc(words(it.channel)) : ""}</em></li>`).join("") + "</ul>"
-      : `<p class="caption">No plan yet: the worker first needs to know why.</p>`));
+    (a.plan.length ? "<ul>" + a.plan.map((it) => `<li>${esc(it.label)}<br><em>${esc(it.status)}${it.channel ? ", by " + esc(words(it.channel)) : ""}${it.east ? " · EAST: " + esc(it.east) : ""}</em></li>`).join("") + "</ul>"
+      : `<p class="caption">No plan yet: the worker first needs to know why.</p>`) +
+    (a.plan.some((it) => it.east) ? `<p class="caption">EAST: how each message is shaped (Easy, Attractive, Social, Timely).</p>` : ""));
   h += section("Permission checks", a.checks.length,
     `<p class="caption">Every action goes through the permission guard first. Low-risk tools run on their own, anything that reaches customers
       needs your OK, and forbidden tools (credit, prices, rewards, exporting contacts) are always blocked.</p>` +
@@ -319,9 +323,13 @@ async function getSaved() { return saved || (saved = await api("/api/results"));
 const pct = (x) => `${Math.round(x * 100)}%`;
 const stripTitle = (s) => (s.startsWith("#") ? s.split("\n").slice(1).join("\n") : s);
 
-function table(rows, cols, firstHeader) {
-  return "<div class='tbl'><table><thead><tr>" + [firstHeader, ...cols.map((c) => c[1])].map((c) => `<th>${esc(c)}</th>`).join("") +
-    "</tr></thead><tbody>" + rows.map(([name, row]) => "<tr><td>" + esc(name) + "</td>" + cols.map(([k]) => `<td>${esc(row[k])}</td>`).join("") + "</tr>").join("") + "</tbody></table></div>";
+const pct1 = (x) => `${Math.round(x * 1000) / 10}%`;   // 0.065 -> 6.5% (whole-percent rounding hid the half)
+const legend = (cols) => `<p><strong>What the columns mean</strong></p><ul>` +
+  cols.map(([, name, help]) => `<li><strong>${esc(name)}</strong>: ${inline(help)}</li>`).join("") + `</ul>`;
+function plainTable(t) {
+  return "<div class='tbl'><table><thead><tr>" + t.head.map((c) => `<th>${esc(c)}</th>`).join("") + "</tr></thead><tbody>" +
+    t.rows.map((r) => "<tr>" + r.map((c, i) => i === 0 ? `<td><strong>${esc(c)}</strong></td>` : `<td>${esc(c)}</td>`).join("") + "</tr>").join("") +
+    "</tbody></table></div>";
 }
 
 async function pageResults() {
@@ -330,31 +338,59 @@ async function pageResults() {
   $main.innerHTML = top + `<div class="spinner">Loading...</div>`;
   let d;
   try { d = await getSaved(); } catch (e) { $main.innerHTML += `<div class="alert warn">${esc(e.message)}</div>`; return; }
+  const X = d.explain || {};
   let h = top;
+  if (X.results_intro) h += `<div class="alert">${md(X.results_intro)}</div>`;
+  if (X.automatic_runs) h += `<div class="card">${md(X.automatic_runs)}</div>`;
+  if (d["scenario_results.md"]) {
+    h += `<h2>One normal run and three runs with trouble added</h2>${md(X.scenarios_intro || "")}` +
+      `<details><summary>All the numbers for the four runs</summary>${md(stripTitle(d["scenario_results.md"]))}</details>`;
+  }
   const mw = d["many_worlds.json"];
   if (mw) {
-    const b = mw.base;
+    const b = mw.base, n = b.worlds, cnt = (x) => `${Math.round(x * n)} of ${n} worlds. `;
     const m = (v, k, help) => `<div class="metric"><div class="v">${v}</div><div class="k">${k}</div><div class="h">${esc(help)}</div></div>`;
-    h += `<h2>Across ${b.worlds} simulated worlds</h2><p class="caption">Same people and same worker; only the chance in the simulated world changes.</p><div class="metrics">` +
-      m(pct(b.share_goal_sales), "Sales target met", `Mean lift ${b.sales_did_mean_pct}% (target 5%)`) +
-      m(pct(b.share_goal_repeat), "Repeat target met", `Mean lift ${b.repeat_did_mean_pp} points (target 5)`) +
-      m(pct(b.share_goal_readoption), "Re-adoption target met", `Mean ${pct(b.readoption_treated_mean)} treated vs ${pct(b.readoption_holdout_mean)} holdout (target 35%)`) +
-      m(pct(b.share_pooled_significant), "Pooled test significant", "") +
-      `</div><p class="caption">Share of worlds in which each target was met.</p>`;
+    h += `<h2>Across ${n} simulated worlds</h2>${md(X.worlds_intro || "")}<div class="metrics">` +
+      m(pct1(b.share_goal_sales), "Sales target met", `${cnt(b.share_goal_sales)}Mean lift ${b.sales_did_mean_pct}% (target 5%)`) +
+      m(pct1(b.share_goal_repeat), "Repeat target met", `${cnt(b.share_goal_repeat)}Mean lift ${b.repeat_did_mean_pp} points (target 5)`) +
+      m(pct1(b.share_goal_readoption), "Re-adoption target met", `${cnt(b.share_goal_readoption)}Mean ${pct(b.readoption_treated_mean)} treated vs ${pct(b.readoption_holdout_mean)} holdout (target 35%)`) +
+      m(pct1(b.share_pooled_significant), "Pooled test significant", `${cnt(b.share_pooled_significant)}More helped people than holdout people met their own target, by a margin unlikely to be chance`) +
+      `</div><p class="caption">Share of the ${n} worlds in which each target was met.</p>`;
   }
-  if (d["many_worlds.md"]) h += `<details><summary>Sensitivity sweeps (how the results change with the assumed effect sizes)</summary>${md(stripTitle(d["many_worlds.md"]))}</details>`;
-  if (d["scenario_results.md"]) h += `<h2>One normal run and three adverse scenarios</h2>${md(stripTitle(d["scenario_results.md"]))}`;
-  const ab = d["ablation.json"];
-  if (ab) {
-    h += `<h2>Ablation: which parts of the worker matter</h2><p class="caption">Five versions of the worker, 30 simulated worlds each.</p>` +
-      table(Object.entries(ab), [["repeat_lift_pp", "Repeat lift (points)"], ["sales_lift_pct", "Sales lift (%)"], ["readoption_treated", "Re-adoption (treated)"],
-        ["worlds_meeting_all_three", "Worlds meeting all 3"], ["pooled_significant", "Pooled test significant"], ["match_rate_mean", "Help matching a true reason"]], "");
+  if (d["many_worlds.md"]) h += `<details><summary>Sensitivity sweeps (how the results change with the assumed effect sizes)</summary>${md(X.sweeps_intro || "")}${md(stripTitle(d["many_worlds.md"]))}</details>`;
+  const t = d.tables || {};
+  if (t.ablation) {
+    h += `<h2>Ablation: which parts of the worker matter</h2>${md(X.ablation_intro || "")}${plainTable(t.ablation)}` +
+      legend(X.ablation_cols || []) + md(X.ablation_takeaways || "");
   }
-  const mc = d["model_comparison.json"];
-  if (mc && mc.length) {
-    const keys = Object.keys(mc[0]).filter((k) => k !== "errors" && k !== "approach");
-    h += `<h2>Reading reasons from interview text: methods compared</h2>` + table(mc.map((m) => [m.approach, m]), keys.map((k) => [k, k]), "approach");
+  if (t.methods) {
+    h += `<h2>Reading reasons from interview text: methods compared</h2>${md(X.methods_intro || "")}${plainTable(t.methods)}` +
+      legend(X.methods_cols || []) + md(X.methods_takeaways || "");
   }
+  $main.innerHTML = h;
+}
+
+async function pageSamples() {
+  const top = hero("Sample conversations", "Three full check-ins recorded from the interactive version, with answers written in advance.",
+    "Recorded · synthetic people");
+  $main.innerHTML = top + `<div class="spinner">Loading...</div>`;
+  let d;
+  try { d = await getSaved(); } catch (e) { $main.innerHTML += `<div class="alert warn">${esc(e.message)}</div>`; return; }
+  const X = d.explain || {};
+  let h = top + md(X.samples_intro || "") + md(X.comb_east || "");
+  const samples = d["sample_conversations.json"] || [];
+  if (!samples.length) h += `<div class="alert warn">No samples saved yet. Run python scenarios/sample_conversations.py.</div>`;
+  samples.forEach((s, i) => {
+    let body = `<p class="caption">What it shows: ${esc(s.shows)}</p><div class="card">${md(s.intro.who)}
+      <p><strong>What the worker saw in the last 12 weeks:</strong> ${inline(s.intro.saw)}<br><strong>So it chose:</strong> ${inline(s.intro.path)}</p></div>
+      <div class="chat">`;
+    for (const e of s.events) body += e.who === "note" ? `<div class="note">${md(e.text)}</div>` : bubble(e.who, md(e.text));
+    body += `</div>`;
+    if (s.activity.eko.length) body += `<p><strong>Passed to the Eko team (answers simulated):</strong></p><ul>` + s.activity.eko.map((x) => `<li>${esc(x.question)}</li>`).join("") + `</ul>`;
+    body += `<p><strong>How it ended (simulated):</strong></p><ul>` + s.result.lines.map((l) => `<li>${inline(l)}</li>`).join("") + `</ul>`;
+    if (s.result.group) body += `<p class="caption">${inline(s.result.group)}</p>`;
+    h += `<details ${i === 0 ? "open" : ""}><summary>${esc(s.title)}</summary>${body}</details>`;
+  });
   $main.innerHTML = h;
 }
 
@@ -369,7 +405,7 @@ async function pageAbout() {
 }
 
 // ------------------------------------------------------------------ router
-const pages = { play: pagePlay, results: pageResults, about: pageAbout };
+const pages = { play: pagePlay, results: pageResults, samples: pageSamples, about: pageAbout };
 function route() {
   const p = (location.hash || "#play").slice(1);
   const page = pages[p] ? p : "play";

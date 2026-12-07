@@ -183,7 +183,9 @@ class Game:
                 if it["iv"] in C.INTERVENTIONS and k not in seen.get("items", {}):
                     spec = C.INTERVENTIONS[it["iv"]]
                     mine = p.get("why_for_them", {}).get(it["iv"])
-                    lines.append(f"    - why: {mine or spec['mechanism']} (approach: {spec['function']})")
+                    east = f"; message shaped to be {spec['east'].replace(' + ', ' and ')} (EAST)" \
+                        if spec.get("east", "-") != "-" else ""
+                    lines.append(f"    - why: {mine or spec['mechanism']} (approach: {spec['function']}{east})")
         seen["items"], seen["note"] = now, note
         return "\n".join(lines)
 
@@ -254,8 +256,10 @@ class Game:
         w = self._worker()
         eid = self.eid
         lab = lambda iv: C.INTERVENTIONS[iv]["label"] if iv in C.INTERVENTIONS else iv
+        east = lambda iv: C.INTERVENTIONS[iv].get("east", "-") if iv in C.INTERVENTIONS else "-"
         plan = [{"label": lab(it["iv"]), "status": STATUS_WORDS.get(it["status"], it["status"]),
-                 "channel": it.get("channel", "")}
+                 "channel": it.get("channel", ""),
+                 "east": "" if east(it["iv"]) == "-" else east(it["iv"]).replace(" + ", ", ")}
                 for it in w.state.get("items", {}).values() if it["eid"] == eid]
         p = w.state.get("plan", {}).get(eid, {})
         checks = []

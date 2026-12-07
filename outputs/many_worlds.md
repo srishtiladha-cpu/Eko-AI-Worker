@@ -6,41 +6,41 @@ Effect sizes used: {'repeat_pp_matched': 6.0, 'repeat_pp_mismatched': 0.5, 'repe
 
 | Metric | Mean | Share of worlds meeting the threshold |
 |---|---|---|
-| Path 1 repeat-rate lift vs holdout (target 5 points) | 4.157 | 18% |
-| Path 2 sales lift vs holdout (target 5%) | 6.298 | 77% |
-| Path 3 re-adoption, treated (target 35% and above holdout) | 0.178 (holdout 0.013) | 12% |
-| Pooled 'met own target' test significant at 5% | - | 6% |
+| Path 1 repeat-rate lift vs holdout (target 5 points) | 4.157 | 17.5% (35 of 200) |
+| Path 2 sales lift vs holdout (target 5%) | 6.298 | 77% (154 of 200) |
+| Path 3 re-adoption, treated (target 35% and above holdout) | 0.178 (holdout 0.013) | 12.5% (25 of 200) |
+| Pooled 'met own target' test significant at 5% | - | 6.5% (13 of 200) |
 
 ## Sweep: Re-adoption chance for a movable barrier
 
 | Re-adoption chance for a movable barrier | Mean result | Share meeting threshold | Pooled test significant |
 |---|---|---|---|
-| 0.1 | 0.05 | 0% | 0% |
-| 0.2 | 0.098 | 6% | 2% |
-| 0.3 | 0.152 | 12% | 4% |
-| 0.4 | 0.18 | 18% | 8% |
-| 0.5 | 0.228 | 24% | 14% |
-| 0.6 | 0.268 | 36% | 18% |
-| 0.7 | 0.3 | 42% | 22% |
-| 0.8 | 0.34 | 54% | 32% |
-| 0.9 | 0.383 | 64% | 46% |
+| 0.1 | 0.05 | 0% (0 of 50) | 0% (0 of 50) |
+| 0.2 | 0.098 | 6% (3 of 50) | 2% (1 of 50) |
+| 0.3 | 0.152 | 12% (6 of 50) | 4% (2 of 50) |
+| 0.4 | 0.18 | 18% (9 of 50) | 8% (4 of 50) |
+| 0.5 | 0.228 | 24% (12 of 50) | 14% (7 of 50) |
+| 0.6 | 0.268 | 36% (18 of 50) | 18% (9 of 50) |
+| 0.7 | 0.3 | 42% (21 of 50) | 22% (11 of 50) |
+| 0.8 | 0.34 | 54% (27 of 50) | 32% (16 of 50) |
+| 0.9 | 0.383 | 64% (32 of 50) | 46% (23 of 50) |
 
 ## Sweep: Sales effect for a movable barrier (%)
 
 | Sales effect for a movable barrier (%) | Mean result | Share meeting threshold | Pooled test significant |
 |---|---|---|---|
-| 4.0 | 3.418 | 22% | 0% |
-| 7.0 | 5.623 | 74% | 6% |
-| 11.0 | 6.936 | 82% | 8% |
-| 15.0 | 8.016 | 92% | 10% |
-| 20.0 | 8.278 | 92% | 10% |
+| 4.0 | 3.418 | 22% (11 of 50) | 0% (0 of 50) |
+| 7.0 | 5.623 | 74% (37 of 50) | 6% (3 of 50) |
+| 11.0 | 6.936 | 82% (41 of 50) | 8% (4 of 50) |
+| 15.0 | 8.016 | 92% (46 of 50) | 10% (5 of 50) |
+| 20.0 | 8.278 | 92% (46 of 50) | 10% (5 of 50) |
 
 ## Sweep: Repeat-rate effect for a movable barrier (points)
 
 | Repeat-rate effect for a movable barrier (points) | Mean result | Share meeting threshold | Pooled test significant |
 |---|---|---|---|
-| 3.0 | 2.425 | 0% | 0% |
-| 6.0 | 4.176 | 18% | 8% |
-| 9.0 | 5.237 | 58% | 30% |
-| 12.0 | 5.594 | 68% | 44% |
+| 3.0 | 2.425 | 0% (0 of 50) | 0% (0 of 50) |
+| 6.0 | 4.176 | 18% (9 of 50) | 8% (4 of 50) |
+| 9.0 | 5.237 | 58% (29 of 50) | 30% (15 of 50) |
+| 12.0 | 5.594 | 68% (34 of 50) | 44% (22 of 50) |
 

@@ -44,7 +44,8 @@ and barriers outside the person's control go to the Eko team instead of being nu
 The Streamlit app goes to sleep after some hours without visitors. If it shows a "wake up" button, click it and wait up to a minute, or use the Vercel backup, which does not sleep.
 
 - **Try a check-in:** pick a synthetic entrepreneur and answer the worker's questions in your own words, as in `play.py`.
-- **Results:** the saved results of the automatic runs below (scenarios, 200 simulated worlds, ablation, model comparison).
+- **Results:** the saved results of the automatic runs below (scenarios, 200 simulated worlds, ablation, model comparison), with plain-language explanations.
+- **Sample conversations:** three full check-ins recorded from the interactive version (`scenarios/sample_conversations.py`, saved in `outputs/sample_conversations.json`).
 
 The web version runs in the free keyword mode. Visitors are never asked for an API key. Claude mode
 appears only if the site owner adds `ANTHROPIC_API_KEY` to the app's secrets (see
@@ -80,7 +81,8 @@ python scenarios/run_scenarios.py    # 2. one normal run + 3 adverse scenarios, 
 python scenarios/compare_models.py   # 3. ways of reading the reasons from interview text, compared
 python scenarios/many_worlds.py      # 4. 200 simulated worlds + sensitivity sweeps (add --quick for a short run)
 python scenarios/ablation.py         # 5. 5 worker variants x 30 simulated worlds
-python play.py P09                   # 6. interactive: you play Mithu and type the answers
+python scenarios/sample_conversations.py   # 6. three sample conversations for the website
+python play.py P09                   # 7. interactive: you play Mithu and type the answers
 ```
 
 Results land in `outputs/` (`scenario_results.md` and `many_worlds.md` are the readable ones).
@@ -168,6 +170,8 @@ Interview text is redacted (phone and account numbers removed) before it is sent
 | `data/personas.csv` | The 30-person mix (15 women, 15 men), exported from the persona spreadsheet |
 | `play.py` | Interactive mode: you play one entrepreneur and type the answers |
 | `streamlit_app.py`, `webapp/game.py` | Web version: the same interactive game and the saved results as a web page |
+| `webapp/explain.py` | The plain-language explanations shown on both websites (one copy, so the two sites agree) |
+| `scenarios/sample_conversations.py` | Records three sample conversations for the website into `outputs/sample_conversations.json` |
 | `docs/` | 01 design, 02 architecture, 03 evaluation report, 06 demo video script (version 2, 7 Dec); 07 interactive-mode review. 04 learning note and 05 contribution note are Srishti's to write |
 
 ## Headline results (from `outputs/`, 6 Dec 2026)
@@ -180,7 +184,9 @@ of 24 treated vs 0 of 6 holdout met their target, p = 0.23 (not significant). 0 
 0 forbidden actions, 0 PII stored. P15's reasoned exit was respected.
 
 **Across 200 simulated worlds** (same people, different chance): sales target met in **77%** of
-worlds, repeat target in **18%**, re-adoption target in **12%**, pooled test significant in **7%**.
+worlds (154 of 200), repeat target in **17.5%** (35), re-adoption target in **12.5%** (25), pooled test
+significant in **6.5%** (13). (Earlier versions rounded these to whole percents, which gave 6% on one page
+and 7% on another for the same 13 worlds.)
 
 **Warning on the 35% re-adoption target.** It is reached on average only if about 80% or more of the
 people whose reason can be fixed come back (at 80%: mean 34%, met in 54% of worlds; at 90%: mean
@@ -190,8 +196,9 @@ people whose reason can be fixed come back (at 80%: mean 34%, met in 54% of worl
 14% re-adoption; the full worker gets +4.3 points / +6.5% / 19%. Turning off the week-4 review
 changes nothing in these batch worlds (in interactive mode the week-4 follow-up does change plans).
 
-**Reading reasons from text:** keyword rules F1 0.42, naive Bayes 0.32, the two combined 0.48
-(F1 balances catching real reasons against false alarms; 1.0 is perfect).
+**Reading reasons from text:** keyword rules F1 0.42, naive Bayes 0.32, the two combined 0.48, and the
+wider keyword list used only for typed answers on the website 0.64 (F1 balances catching real reasons
+against false alarms; 1.0 is perfect). The AI-model row (Claude Haiku) is **not run**: no API key was used.
 
 **What the numbers depend on.** All effect sizes in `worker/config.py` (`EFFECTS`) are assumptions,
 not measurements: +6 repeat points, +11% sales and a 40% re-adoption chance when the fix matches a
