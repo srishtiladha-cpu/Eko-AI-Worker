@@ -7,6 +7,9 @@ Two pages:
     plans help, asks your OK and runs the 8 simulated weeks. Same engine as play.py.
   * Results: the saved results of the automatic runs (scenarios, 200 simulated worlds, ablation,
     model comparison), read from outputs/.
+  * Sample conversations: three recorded games from the interactive version
+    (outputs/sample_conversations.json, made by scenarios/sample_conversations.py).
+Plain-language explanations shared with the Vercel site are in webapp/explain.py.
 
 Free keyword mode by default. Claude mode is offered only when the site owner has put
 ANTHROPIC_API_KEY in the app's secrets; visitors are never asked for a key.
@@ -18,6 +21,7 @@ import os
 import pandas as pd
 import streamlit as st
 
+from webapp import explain as X
 from webapp import theme
 from webapp.game import Game, playable
 
@@ -64,7 +68,11 @@ def say_worker(g, text, speaker="Assistant"):
 
 
 def show_events(g):
-    for e in g.events:
+    render_events(g.events)
+
+
+def render_events(events):
+    for e in events:
         if e["who"] == "you":
             with st.chat_message("user", avatar=":material/person:"):
                 st.markdown(e["text"])
@@ -268,8 +276,11 @@ def show_activity(g):
             st.caption(f"Note: {a['plan_note']}")
         if not a["plan"]:
             st.caption("No plan yet: the worker first needs to know why.")
+        elif any(it.get("east") for it in a["plan"]):
+            st.caption("EAST: how each message is shaped (Easy, Attractive, Social, Timely).")
         for it in a["plan"]:
-            st.markdown(f"- {it['label']}  \n  *{it['status']}{', by ' + it['channel'].replace('_', ' ') if it['channel'] else ''}*")
+            east = f" · EAST: {it['east']}" if it.get("east") else ""
+            st.markdown(f"- {it['label']}  \n  *{it['status']}{', by ' + it['channel'].replace('_', ' ') if it['channel'] else ''}{east}*")
 
     with st.expander(f"Permission checks ({len(a['checks'])})", expanded=True):
         st.caption("Every action goes through the permission guard first. Low-risk tools run on their own, "
@@ -320,6 +331,8 @@ def page_play():
 
     g = st.session_state.get("game")
     if g is None:
+        with st.expander("What is this interactive version? (read this first)", expanded=True):
+            st.markdown(X.INTERACTIVE)
         ps = people()
         label = {p["id"]: f"{p['id']}  {p['name']}: {p['business']} ({p['path']})" for p in ps}
         ids = [p["id"] for p in ps]
@@ -379,50 +392,94 @@ def load(name):
         return json.load(f) if name.endswith(".json") else f.read()
 
 
+def legend(cols):
+    st.markdown("**What the columns mean**\n\n" + "\n".join(f"- **{name}**: {help_}" for _, name, help_ in cols))
+
+
 def page_results():
     theme.hero("Results of the automatic runs",
                "Saved results produced by run_all.sh on synthetic data. The worker runs on its own, simulated "
                "people answer its questions, and its effect is measured against a holdout group of 6 people "
                "picked at random.", chip="Reproducible · synthetic data")
+    st.info(X.RESULTS_INTRO)
+    with st.container(border=True):
+        st.markdown(X.AUTOMATIC_RUNS)
+
+    sr = load("scenario_results.md")
+    if sr:
+        st.header("One normal run and three runs with trouble added")
+        st.markdown(X.SCENARIOS_INTRO)
+        with st.expander("All the numbers for the four runs", expanded=False):
+            st.markdown(sr.split("\n", 1)[1] if sr.startswith("#") else sr)
 
     mw = load("many_worlds.json")
     if mw:
         b = mw["base"]
-        st.header(f"Across {b['worlds']} simulated worlds")
-        st.caption("Same people and same worker; only the chance in the simulated world changes.")
+        n = b["worlds"]
+        st.header(f"Across {n} simulated worlds")
+        st.markdown(X.WORLDS_INTRO)
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Sales target met", f"{b['share_goal_sales']:.0%}", help=f"Mean lift {b['sales_did_mean_pct']}% (target 5%)")
-        c2.metric("Repeat target met", f"{b['share_goal_repeat']:.0%}", help=f"Mean lift {b['repeat_did_mean_pp']} points (target 5)")
-        c3.metric("Re-adoption target met", f"{b['share_goal_readoption']:.0%}",
-                  help=f"Mean {b['readoption_treated_mean']:.0%} treated vs {b['readoption_holdout_mean']:.0%} holdout (target 35%)")
-        c4.metric("Pooled test significant", f"{b['share_pooled_significant']:.0%}")
-        st.caption("Share of worlds in which each target was met.")
+        c1.metric("Sales target met", X.pct1(b["share_goal_sales"]),
+                  help=f"{round(b['share_goal_sales'] * n)} of {n} worlds. Mean lift {b['sales_did_mean_pct']}% (target 5%)")
+        c2.metric("Repeat target met", X.pct1(b["share_goal_repeat"]),
+                  help=f"{round(b['share_goal_repeat'] * n)} of {n} worlds. Mean lift {b['repeat_did_mean_pp']} points (target 5)")
+        c3.metric("Re-adoption target met", X.pct1(b["share_goal_readoption"]),
+                  help=f"{round(b['share_goal_readoption'] * n)} of {n} worlds. Mean {b['readoption_treated_mean']:.0%} "
+                       f"treated vs {b['readoption_holdout_mean']:.0%} holdout (target 35%)")
+        c4.metric("Pooled test significant", X.pct1(b["share_pooled_significant"]),
+                  help=f"{round(b['share_pooled_significant'] * n)} of {n} worlds: more helped people than holdout "
+                       "people met their own target, by a margin unlikely to be chance")
+        st.caption(f"Share of the {n} worlds in which each target was met. Hover over a number for the count.")
 
     md = load("many_worlds.md")
     if md:
         with st.expander("Sensitivity sweeps (how the results change with the assumed effect sizes)"):
+            st.markdown(X.SWEEPS_INTRO)
             st.markdown(md.split("\n", 1)[1] if md.startswith("#") else md)
-
-    sr = load("scenario_results.md")
-    if sr:
-        st.header("One normal run and three adverse scenarios")
-        st.markdown(sr.split("\n", 1)[1] if sr.startswith("#") else sr)
 
     ab = load("ablation.json")
     if ab:
         st.header("Ablation: which parts of the worker matter")
-        st.caption("Five versions of the worker, 30 simulated worlds each.")
-        df = pd.DataFrame(ab).T.rename(columns={
-            "repeat_lift_pp": "Repeat lift (points)", "sales_lift_pct": "Sales lift (%)",
-            "readoption_treated": "Re-adoption (treated)", "worlds_meeting_all_three": "Worlds meeting all 3",
-            "pooled_significant": "Pooled test significant", "match_rate_mean": "Help matching a true reason"})
-        st.dataframe(df, width="stretch")
+        st.markdown(X.ABLATION_INTRO)
+        t = X.tables(ab, None)["ablation"]
+        st.table(pd.DataFrame(t["rows"], columns=t["head"]).set_index("Version"))   # st.table wraps long text
+        legend(X.ABLATION_COLS)
+        st.markdown(X.ABLATION_TAKEAWAYS)
 
     mc = load("model_comparison.json")
     if mc:
         st.header("Reading reasons from interview text: methods compared")
-        rows = [{k: v for k, v in m.items() if k != "errors"} for m in mc]
-        st.dataframe(pd.DataFrame(rows).set_index("approach"), width="stretch")
+        st.markdown(X.METHODS_INTRO)
+        t = X.tables(None, mc)["methods"]
+        st.table(pd.DataFrame(t["rows"], columns=t["head"]).set_index("Method"))   # st.table wraps long text
+        legend(X.METHODS_COLS)
+        st.markdown(X.METHODS_TAKEAWAYS)
+
+
+def page_samples():
+    theme.hero("Sample conversations",
+               "Three full check-ins recorded from the interactive version, with answers written in advance.",
+               chip="Recorded · synthetic people")
+    st.markdown(X.SAMPLES_INTRO)
+    st.markdown(X.COMB_EAST)
+    samples = load("sample_conversations.json") or []
+    if not samples:
+        st.warning("No samples saved yet. Run python scenarios/sample_conversations.py.")
+    for i, smp in enumerate(samples):
+        with st.expander(smp["title"], expanded=(i == 0)):
+            st.caption(f"What it shows: {smp['shows']}")
+            with st.container(border=True):
+                st.markdown(smp["intro"]["who"])
+                st.markdown(f"**What the worker saw in the last 12 weeks:** {smp['intro']['saw']}  \n"
+                            f"**So it chose:** {smp['intro']['path']}")
+            render_events(smp["events"])
+            a = smp["activity"]
+            if a["eko"]:
+                st.markdown("**Passed to the Eko team (answers simulated):**\n\n"
+                            + "\n".join(f"- {x['question']}" for x in a["eko"]))
+            st.markdown("**How it ended (simulated):**\n\n" + "\n".join(f"- {l}" for l in smp["result"]["lines"]))
+            if smp["result"].get("group"):
+                st.caption(smp["result"]["group"])
 
 
 def page_about():
@@ -433,7 +490,8 @@ def page_about():
     st.markdown(text.split("\n", 1)[1] if text.startswith("# ") else text)
 
 
-pages = {"Try a check-in": page_play, "Results": page_results, "About the prototype": page_about}
+pages = {"Try a check-in": page_play, "Results": page_results, "Sample conversations": page_samples,
+         "About the prototype": page_about}
 with st.sidebar:
     st.markdown("## Eko")
     st.markdown("**Growth Worker**")

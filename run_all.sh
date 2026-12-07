@@ -9,4 +9,5 @@ python3 scenarios/compare_models.py
 python3 scenarios/many_worlds.py   # 200 simulated runs + sensitivity sweeps (about 75 s)
 python3 scenarios/ablation.py
 python3 scenarios/audit_interactive.py   # 248 interactive games, keyword mode
+python3 scenarios/sample_conversations.py   # 3 recorded conversations for the website
 echo "Done. Read outputs/scenario_results.md"

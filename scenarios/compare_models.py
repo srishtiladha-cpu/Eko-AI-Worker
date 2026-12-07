@@ -1,6 +1,6 @@
 """Compare barrier-extraction approaches on the 30 simulated interviews.
 
-  python scenarios/compare_models.py            # A rules, B naive bayes, D hybrid (all local, free)
+  python scenarios/compare_models.py            # A rules, A2 wider rules, B naive bayes, D hybrid (all local, free)
   python scenarios/compare_models.py --llm      # also C: Claude Haiku 5.5 (needs `pip install anthropic` + API key)
   python scenarios/compare_models.py --llm --model claude-sonnet-5-5
 
@@ -11,7 +11,7 @@ import csv, json, os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
-from worker.classifiers import RulesClassifier, NaiveBayesClassifier, HybridClassifier  # noqa: E402
+from worker.classifiers import RulesClassifier, NaiveBayesClassifier, HybridClassifier, LiveRulesClassifier  # noqa: E402
 
 DATA = os.path.join(ROOT, "data")
 
@@ -49,7 +49,8 @@ def score(clf, gt, notes, threshold=0.4):
 def main():
     gt, notes = load()
     train = os.path.join(DATA, "barrier_train.jsonl")
-    clfs = [RulesClassifier(), NaiveBayesClassifier(train), HybridClassifier(train)]
+    # A2 is the wider phrase list used only for typed answers in the interactive version (7 Dec).
+    clfs = [RulesClassifier(), LiveRulesClassifier(), NaiveBayesClassifier(train), HybridClassifier(train)]
     results = []
     for c in clfs:
         r = score(c, gt, notes)
@@ -66,11 +67,20 @@ def main():
         r["privacy"] = "text leaves the device; PII redacted first; check data-processing terms"
         r["approach"] = f"C_llm_{model}"
         results.append(r)
+    else:
+        # Keep a clearly labelled row so the comparison shows the AI model was not measured.
+        results.append({"approach": "C_llm_claude-haiku-5-5", "not_run": True, "precision": None, "recall": None,
+                        "f1": None, "exact_match": None, "latency_ms_per_note": None, "errors": [],
+                        "cost_usd_30_notes": None,
+                        "privacy": "text would leave the device (personal numbers removed first)",
+                        "note": "not run: no API key was available. Run `python scenarios/compare_models.py --llm` to fill it in"})
     out = os.path.join(ROOT, "outputs", "model_comparison.json")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     json.dump(results, open(out, "w"), indent=2, ensure_ascii=False)
     print(f"{'approach':<28}{'P':>7}{'R':>7}{'F1':>7}{'exact':>8}{'ms/note':>10}{'$/30':>9}")
     for r in results:
+        if r.get("not_run"):
+            print(f"{r['approach']:<28}  {r['note']}"); continue
         print(f"{r['approach']:<28}{r['precision']:>7}{r['recall']:>7}{r['f1']:>7}{r['exact_match']:>8}"
               f"{r['latency_ms_per_note']:>10}{r['cost_usd_30_notes']:>9}")
     print("written", out)

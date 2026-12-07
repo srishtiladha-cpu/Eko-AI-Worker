@@ -93,10 +93,10 @@ Same people, different chance (`outputs/many_worlds.md`).
 
 | Metric | Mean | Worlds meeting the target |
 |---|---|---|
-| Path 1 repeat lift (target 5 points) | 4.2 points | 18% |
-| Path 2 sales lift (target 5%) | 6.3% | 77% |
-| Path 3 re-adoption (target 35%) | 18% (holdout 1%) | 12% |
-| Pooled test significant at 5% | | 7% |
+| Path 1 repeat lift (target 5 points) | 4.2 points | 17.5% (35 of 200) |
+| Path 2 sales lift (target 5%) | 6.3% | 77% (154 of 200) |
+| Path 3 re-adoption (target 35%) | 18% (holdout 1%) | 12.5% (25 of 200) |
+| Pooled test significant at 5% | | 6.5% (13 of 200) |
 
 Sensitivity: the re-adoption target is reached on average only if about 80% or more of people with a
 fixable reason return (at 80%: mean 34%, met in 54% of worlds; at 90%: mean 38%, met in 64%). The
@@ -128,9 +128,10 @@ What this says:
 
 | Approach | Precision | Recall | F1 | Exact | Cost for 30 | Privacy |
 |---|---|---|---|---|---|---|
-| A Keyword rules | **0.69** | 0.30 | 0.42 | 6/30 | $0 | Local, offline |
+| A Keyword rules | 0.69 | 0.30 | 0.42 | 6/30 | $0 | Local, offline |
+| A2 Wider keyword list (interactive mode only, added 7 Dec; written after these notes, so optimistic) | **0.74** | **0.57** | **0.64** | 11/30 | $0 | Local, offline |
 | B Naive Bayes | 0.50 | 0.23 | 0.32 | 7/30 | $0 | Local, offline |
-| D Rules + naive Bayes | 0.54 | **0.43** | **0.48** | 8/30 | $0 | Local, offline |
+| D Rules + naive Bayes | 0.54 | 0.43 | 0.48 | 8/30 | $0 | Local, offline |
 | C Claude (zero-shot) | not run | not run | not run | not run | not measured (no API key, by choice) | Leaves the device; PII redacted first |
 
 F1 balances catching real reasons (recall) against false alarms (precision); 1.0 is perfect.
@@ -173,7 +174,7 @@ well. It was not run against the real API, to avoid the cost of a key.**
 | Naive Bayes did not generalise | F1 0.32: it learns words, not meaning | Kept rules; documented in the learning note |
 | The re-adoption target looked reachable | Sweep shows 35% needs about 80% of fixable people to return | Labelled a stretch target |
 | Too many questions | 19 keypad questions for 24 treated people | Next: Claude mode (fewer fallbacks); one bundled weekly voice note for approvals |
-| Small holdout | 6 people; pooled test significant in 7% of worlds | In the field: more people, longer windows, or a staggered rollout |
+| Small holdout | 6 people; pooled test significant in 6.5% of worlds | In the field: more people, longer windows, or a staggered rollout |
 
 ## 7. What to improve next (in order)
 
