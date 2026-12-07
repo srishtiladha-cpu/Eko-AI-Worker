@@ -29,6 +29,33 @@ MAX_ROUNDS = 20
 
 STATUS_WORDS = {"done": "done", "awaiting_entrepreneur": "waiting for your OK",
                 "awaiting_eko_team": "waiting for the Eko team", "retired": "stopped", "declined": "you said no"}
+TOOL_WORDS = {
+    "run_checkin": "Run the check-in call", "send_entrepreneur_tip": "Send a tip to the entrepreneur",
+    "draft_customer_messages": "Send a message drafted for customers", "schedule_peer_call": "Book a peer call",
+    "schedule_field_visit": "Book a field-agent visit", "create_handoff": "Ask a human", "read_records": "Read records",
+    "write_memory": "Write memory", "approve_credit": "Approve credit", "change_prices": "Change prices",
+    "message_end_customer_directly": "Message customers directly", "export_customer_contacts": "Export customer contacts",
+    "read_bank_account": "Read the bank account", "offer_eko_funded_reward": "Offer an Eko-funded reward",
+}
+
+
+def _answer_words(resp):
+    if not resp:
+        return ""
+    if resp.get("decision"):
+        out = "approved" if resp["decision"] == "approve" else "declined"
+        if resp.get("edited_text"):
+            out += " with new wording"
+        if resp.get("reason"):
+            out += f": {resp['reason']}"
+        return out + (f" ({resp['by']})" if resp.get("by") else "")
+    if resp.get("note"):
+        return resp["note"]
+    if resp.get("by"):
+        return f"acknowledged ({resp['by']})"
+    return "answered"
+
+
 HOW = {"ivr": "IVR phone call", "whatsapp_voice": "WhatsApp voice note", "field_agent": "Eko field agent visit"}
 
 
@@ -52,7 +79,7 @@ class Game:
     def __init__(self, eid, llm=None):
         self.eid = eid
         self.dir = tempfile.mkdtemp(prefix="eko-game-")
-        self.opts = {"live": [eid]}
+        self.opts = {"live": [eid], "trace": True}
         self.llm = llm
         if llm is not None:
             self.opts["llm"] = llm
@@ -219,6 +246,52 @@ class Game:
                     "summary": out.get("summary", ""), "by": "claude"}
         self.chat, self.chat_answers = [], []
         self.answer(resp)
+
+    # ------------------------------------------------------------------ what the worker did, for the activity panel
+    def activity(self):
+        """Everything the worker did about this person so far, read from its own memory.
+        All of it is simulated: 'sent' means written to the run's outbox file; nobody is contacted."""
+        w = self._worker()
+        eid = self.eid
+        lab = lambda iv: C.INTERVENTIONS[iv]["label"] if iv in C.INTERVENTIONS else iv
+        plan = [{"label": lab(it["iv"]), "status": STATUS_WORDS.get(it["status"], it["status"]),
+                 "channel": it.get("channel", "")}
+                for it in w.state.get("items", {}).values() if it["eid"] == eid]
+        p = w.state.get("plan", {}).get(eid, {})
+        checks = []
+        for r in w.m.db.execute("SELECT detail FROM episodes WHERE kind='permission_check' AND entity=? ORDER BY id", (eid,)):
+            d = json.loads(r["detail"])
+            checks.append({"tool": TOOL_WORDS.get(d["tool"], d["tool"]), "tool_id": d["tool"], "tier": d["tier"],
+                           "outcome": d["outcome"], "reason": d["reason"], "proposed_by": d.get("proposed_by", "")})
+        approvals, eko = [], []
+        for h in w.m.handoffs():
+            if h["entity"] != eid:
+                continue
+            resp = json.loads(h["response"]) if h["response"] else None
+            row = {"kind": h["kind"], "question": h["question"], "status": h["status"], "answer": _answer_words(resp)}
+            if h["kind"] == "approval":
+                row["who"] = "you" if h["to_whom"] == "entrepreneur" else "Eko team (simulated)"
+                approvals.append(row)
+            elif h["to_whom"] == "eko_team":
+                eko.append(row)
+        sent = []
+        outbox = os.path.join(self.dir, RUN, "outbox.jsonl")
+        if os.path.exists(outbox):
+            with open(outbox, encoding="utf-8") as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    rec = json.loads(line)
+                    if rec.get("entity") != eid:
+                        continue
+                    a = rec.get("args", {})
+                    msg = a.get("message") or {}
+                    sent.append({"tool": TOOL_WORDS.get(rec["tool"], rec["tool"]), "channel": rec.get("channel", ""),
+                                 "what": lab(a.get("intervention", "")) if a.get("intervention") != "checkin"
+                                 else "Check-in call", "text": msg.get("text", "") if isinstance(msg, dict) else "",
+                                 "customer_draft": msg.get("customer_draft", "") if isinstance(msg, dict) else ""})
+        return {"week": w.state.get("measure", {}).get("week", 0), "plan": plan, "plan_note": p.get("note", ""),
+                "checks": checks, "approvals": approvals, "sent": sent, "eko": eko}
 
     # ------------------------------------------------------------------ the result
     def result(self):
