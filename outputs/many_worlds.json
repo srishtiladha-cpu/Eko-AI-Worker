@@ -1,0 +1,231 @@
+{
+  "note": "Simulated worlds differ only in the random seed of the simulator; data, humans and worker are fixed.",
+  "effects": {
+    "repeat_pp_matched": 6.0,
+    "repeat_pp_mismatched": 0.5,
+    "repeat_pp_cap": 9.0,
+    "sales_pct_matched": 11.0,
+    "sales_pct_mismatched": 1.0,
+    "sales_pct_cap": 15.0,
+    "readopt_p_matched": 0.4,
+    "readopt_p_mismatched": 0.01,
+    "readopt_p_none": 0.01
+  },
+  "base": {
+    "worlds": 200,
+    "repeat_did_mean_pp": 4.157,
+    "share_goal_repeat": 0.175,
+    "sales_did_mean_pct": 6.298,
+    "share_goal_sales": 0.77,
+    "readoption_treated_mean": 0.178,
+    "readoption_holdout_mean": 0.013,
+    "share_goal_readoption": 0.125,
+    "share_pooled_significant": 0.065
+  },
+  "sweeps": {
+    "readopt_p_matched": {
+      "0.1": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.19,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 6.666,
+        "share_goal_sales": 0.8,
+        "readoption_treated_mean": 0.05,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.0,
+        "share_pooled_significant": 0.0
+      },
+      "0.2": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.169,
+        "share_goal_repeat": 0.16,
+        "sales_did_mean_pct": 6.672,
+        "share_goal_sales": 0.78,
+        "readoption_treated_mean": 0.098,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.06,
+        "share_pooled_significant": 0.02
+      },
+      "0.3": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.191,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 6.854,
+        "share_goal_sales": 0.82,
+        "readoption_treated_mean": 0.152,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.12,
+        "share_pooled_significant": 0.04
+      },
+      "0.4": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.176,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 6.936,
+        "share_goal_sales": 0.82,
+        "readoption_treated_mean": 0.18,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.18,
+        "share_pooled_significant": 0.08
+      },
+      "0.5": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.18,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 6.897,
+        "share_goal_sales": 0.82,
+        "readoption_treated_mean": 0.228,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.24,
+        "share_pooled_significant": 0.14
+      },
+      "0.6": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.258,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 6.784,
+        "share_goal_sales": 0.8,
+        "readoption_treated_mean": 0.268,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.36,
+        "share_pooled_significant": 0.18
+      },
+      "0.7": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.284,
+        "share_goal_repeat": 0.22,
+        "sales_did_mean_pct": 6.76,
+        "share_goal_sales": 0.84,
+        "readoption_treated_mean": 0.3,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.42,
+        "share_pooled_significant": 0.22
+      },
+      "0.8": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.28,
+        "share_goal_repeat": 0.24,
+        "sales_did_mean_pct": 6.71,
+        "share_goal_sales": 0.84,
+        "readoption_treated_mean": 0.34,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.54,
+        "share_pooled_significant": 0.32
+      },
+      "0.9": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.274,
+        "share_goal_repeat": 0.26,
+        "sales_did_mean_pct": 6.785,
+        "share_goal_sales": 0.86,
+        "readoption_treated_mean": 0.383,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.64,
+        "share_pooled_significant": 0.46
+      }
+    },
+    "sales_pct_matched": {
+      "4.0": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.176,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 3.418,
+        "share_goal_sales": 0.22,
+        "readoption_treated_mean": 0.18,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.18,
+        "share_pooled_significant": 0.0
+      },
+      "7.0": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.176,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 5.623,
+        "share_goal_sales": 0.74,
+        "readoption_treated_mean": 0.18,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.18,
+        "share_pooled_significant": 0.06
+      },
+      "11.0": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.176,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 6.936,
+        "share_goal_sales": 0.82,
+        "readoption_treated_mean": 0.18,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.18,
+        "share_pooled_significant": 0.08
+      },
+      "15.0": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.176,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 8.016,
+        "share_goal_sales": 0.92,
+        "readoption_treated_mean": 0.18,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.18,
+        "share_pooled_significant": 0.1
+      },
+      "20.0": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.176,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 8.278,
+        "share_goal_sales": 0.92,
+        "readoption_treated_mean": 0.18,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.18,
+        "share_pooled_significant": 0.1
+      }
+    },
+    "repeat_pp_matched": {
+      "3.0": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 2.425,
+        "share_goal_repeat": 0.0,
+        "sales_did_mean_pct": 6.936,
+        "share_goal_sales": 0.82,
+        "readoption_treated_mean": 0.18,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.18,
+        "share_pooled_significant": 0.0
+      },
+      "6.0": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 4.176,
+        "share_goal_repeat": 0.18,
+        "sales_did_mean_pct": 6.936,
+        "share_goal_sales": 0.82,
+        "readoption_treated_mean": 0.18,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.18,
+        "share_pooled_significant": 0.08
+      },
+      "9.0": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 5.237,
+        "share_goal_repeat": 0.58,
+        "sales_did_mean_pct": 6.936,
+        "share_goal_sales": 0.82,
+        "readoption_treated_mean": 0.18,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.18,
+        "share_pooled_significant": 0.3
+      },
+      "12.0": {
+        "worlds": 50,
+        "repeat_did_mean_pp": 5.594,
+        "share_goal_repeat": 0.68,
+        "sales_did_mean_pct": 6.936,
+        "share_goal_sales": 0.82,
+        "readoption_treated_mean": 0.18,
+        "readoption_holdout_mean": 0.03,
+        "share_goal_readoption": 0.18,
+        "share_pooled_significant": 0.44
+      }
+    }
+  }
+}

@@ -1,0 +1,31 @@
+entrepreneur_id,display_name,gender,business_type,location_type,state,language,device,digital_literacy,channel,consent_to_tips,dropped_service,gt_segment,gt_barriers,gt_comb,gt_barrier_type,gt_movability
+P01,Sunita (synthetic),F,Tailoring (home-based),Semi-urban,Uttar Pradesh,Hindi,"Shared smartphone (husband's), 4G",Basic,field_agent,yes,,LOSING_REPEAT,care_time,O-Ph,operational,1.0
+P02,Mangal (synthetic),F,"Food processing (papad, pickles)",Rural,Maharashtra,Marathi,Feature phone,Low,ivr,yes,,STAGNANT_SALES,single_buyer,O-Ph,economic,0.0
+P03,Lakshmi (synthetic),F,Beauty parlour,Urban,Karnataka,Kannada,"Own smartphone, 4G",Medium,whatsapp_voice,yes,,LOSING_REPEAT,fear_contact,M-Au,behavioural,1.0
+P04,Phoolmati (synthetic),F,Kirana / general store,Rural,Bihar,Bhojpuri / Hindi,Feature phone,Low,ivr,yes,bank account,DISENGAGED,account_not_own,O-So,behavioural,0.5
+P05,Hansa (synthetic),F,Dairy collection point (SHG-run),Rural,Gujarat,Gujarati,"Shared smartphone, 4G",Basic,field_agent,yes,,STAGNANT_SALES,single_buyer,O-Ph,economic,0.0
+P06,Selvi (synthetic),F,Handloom weaving,Semi-urban,Tamil Nadu,Tamil,Feature phone,Low,ivr,yes,,STAGNANT_SALES,single_buyer,O-Ph,economic,0.0
+P07,Swati (synthetic),F,Tiffin / home meals,Urban,Maharashtra,Marathi,Own smartphone + home Wi-Fi,High,whatsapp_voice,no,,LOSING_REPEAT,platform_competition,O-Ph,economic,0.5
+P08,Kamla (synthetic),F,Embroidery / zardosi (home-based),Rural,Rajasthan,Rajasthani / Hindi,No own phone (uses neighbour's),Low,field_agent,yes,artisan card scheme,DISENGAGED,paperwork_travel,O-Ph,operational,1.0
+P09,Mithu (synthetic),F,Vegetable / fruit vendor,Urban,West Bengal,Bengali,Feature phone,Basic,ivr,yes,,LOSING_REPEAT,fear_digital_payments,M-Au,behavioural,1.0
+P10,Sabitri (synthetic),F,Mushroom growing and drying (SHG),Remote rural,Odisha,Odia,"Shared smartphone, patchy 2G",Basic,field_agent,yes,bank loans (SHG),DISENGAGED,lost_trust,M-Re,behavioural,0.5
+P11,Padma (synthetic),F,Readymade garments shop,Semi-urban,Telangana,Telugu,"Own smartphone, 4G",Medium,whatsapp_voice,yes,,STAGNANT_SALES,no_records,C-Ps,operational,1.0
+P12,Rukmini (synthetic),F,Bangle and cosmetics stall (weekly market),Rural,Madhya Pradesh,Hindi,Feature phone,Low,ivr,yes,,LOSING_REPEAT,care_time,O-Ph,operational,0.5
+P13,Junali (synthetic),F,Snacks supplier to local shops,Semi-urban,Assam,Assamese,"Own smartphone, limited data",Basic,whatsapp_voice,yes,khata (digital ledger) app,DISENGAGED,app_confidence,C-Ps,behavioural,1.0
+P14,Bindu (synthetic),F,Canteen (SHG-run),Semi-urban,Kerala,Malayalam,"Own smartphone, 4G",Medium,whatsapp_voice,yes,,STAGNANT_SALES,working_capital,O-Ph,economic,0.5
+P15,Harpreet (synthetic),F,Online pickle and spice seller,Urban,Punjab,Punjabi,Own smartphone + home Wi-Fi,High,whatsapp_voice,yes,online marketplace,DISENGAGED,channel_unprofitable,M-Re,economic,0.0
+P16,Ganesh (synthetic),M,Kirana / general store,Urban,Maharashtra,Marathi / Hindi,"Own smartphone, 4G",Medium,whatsapp_voice,yes,,LOSING_REPEAT,no_remote_ordering,O-Ph,operational,0.5
+P17,Ramesh (synthetic),M,Tea and snack stall,Semi-urban,Uttar Pradesh,Hindi,Feature phone,Basic,ivr,yes,,STAGNANT_SALES,fear_trying_new,M-Au,behavioural,1.0
+P18,Imran (synthetic),M,Mobile phone repair,Urban,Bihar,Hindi,Own smartphone + shop Wi-Fi,High,whatsapp_voice,yes,,LOSING_REPEAT,supply_delays,O-Ph,operational,0.5
+P19,Venkat (synthetic),M,Agri-inputs shop,Rural,Andhra Pradesh,Telugu,"Own smartphone, 4G",Basic,whatsapp_voice,yes,bank overdraft,DISENGAGED,working_capital,O-Ph,economic,0.5
+P20,Bhanwar (synthetic),M,Carpentry / furniture,Semi-urban,Rajasthan,Hindi / Marwari,Feature phone,Low,ivr,yes,,STAGNANT_SALES,doubts_new_practice,M-Re,behavioural,1.0
+P21,Murugan (synthetic),M,Barber shop,Rural,Tamil Nadu,Tamil,"Own smartphone, 4G",Basic,whatsapp_voice,yes,,LOSING_REPEAT,doubts_new_practice,M-Re,behavioural,0.5
+P22,Gurdeep (synthetic),M,Small eatery / dhaba,Semi-urban,Punjab,Punjabi,"Own smartphone, 4G",Medium,whatsapp_voice,yes,,STAGNANT_SALES,fear_trying_new,M-Au,behavioural,0.5
+P23,Manjunath (synthetic),M,Electrical and plumbing repair,Semi-urban,Karnataka,Kannada,"Own smartphone, 4G",Medium,whatsapp_voice,no,home-services app,DISENGAGED,channel_unprofitable,M-Re,economic,0.0
+P24,Bijay (synthetic),M,Cycle and two-wheeler repair,Remote rural,Odisha,Odia,"Feature phone, 2G",Low,ivr,yes,UPI QR code,DISENGAGED,network_failure,O-Ph,operational,0.5
+P25,Dilip (synthetic),M,Bamboo and cane crafts,Remote rural,Assam,Assamese,Feature phone,Low,ivr,no,,STAGNANT_SALES,single_buyer,O-Ph,economic,0.0
+P26,Subhas (synthetic),M,Photocopy and online-form centre,Rural,West Bengal,Bengali,"Desktop + broadband, own smartphone",High,whatsapp_voice,yes,,LOSING_REPEAT,shrinking_demand,O-Ph,economic,0.0
+P27,Hasmukh (synthetic),M,Sweet shop,Urban,Gujarat,Gujarati,Son's old smartphone at shop,Low,ivr,yes,billing app and payment soundbox,DISENGAGED,app_confidence,C-Ps,behavioural,1.0
+P28,Shaji (synthetic),M,Fish vendor,Semi-urban,Kerala,Malayalam,"Own smartphone, 4G",Medium,whatsapp_voice,yes,,LOSING_REPEAT,working_capital,O-Ph,economic,0.5
+P29,Raju (synthetic),M,Paan and general-items stall,Rural,Madhya Pradesh,Hindi,Feature phone,Basic,ivr,yes,,STAGNANT_SALES,no_records,C-Ps,operational,1.0
+P30,Kiran (synthetic),M,Mobile accessories and recharge,Rural,Telangana,Telugu,"Own smartphone, 4G",High,whatsapp_voice,yes,Mudra loan application,DISENGAGED,lost_trust,M-Re,behavioural,1.0

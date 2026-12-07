@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+# Run-time files (recreated by the scripts)
+*.sqlite
+*.sqlite-journal
+outputs/play/
+outputs/demo/
+outputs/audit_interactive.json
+# Never commit keys
+.streamlit/secrets.toml
+.env

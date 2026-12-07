@@ -1,0 +1,373 @@
+"""Web version of the Eko Growth Worker prototype.
+
+    streamlit run streamlit_app.py
+
+Two pages:
+  * Try a check-in: play one synthetic entrepreneur; the worker calls you, codes your answers,
+    plans help, asks your OK and runs the 8 simulated weeks. Same engine as play.py.
+  * Results: the saved results of the automatic runs (scenarios, 200 simulated worlds, ablation,
+    model comparison), read from outputs/.
+
+Free keyword mode by default. Claude mode is offered only when the site owner has put
+ANTHROPIC_API_KEY in the app's secrets; visitors are never asked for a key.
+"""
+import json
+import os
+
+import pandas as pd
+import streamlit as st
+
+from webapp.game import Game, playable
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "outputs")
+
+st.set_page_config(page_title="Eko Growth Worker", page_icon="🌱", layout="centered")
+
+
+# ---------------------------------------------------------------- Claude mode (owner's key only)
+def owner_key():
+    try:
+        return str(st.secrets.get("ANTHROPIC_API_KEY", "")).strip()
+    except Exception:          # no secrets file at all: keyword mode
+        return ""
+
+
+def owner_model():
+    try:
+        return str(st.secrets.get("EKO_MODEL", "claude-haiku-5-5"))
+    except Exception:
+        return "claude-haiku-5-5"
+
+
+def make_brain():
+    try:
+        import anthropic
+        from worker.llm import ClaudeBrain
+        return ClaudeBrain(owner_model(), client=anthropic.Anthropic(api_key=owner_key()))
+    except Exception as e:
+        st.warning(f"Claude mode could not start ({str(e)[:120]}). Using the free keyword mode.")
+        return None
+
+
+@st.cache_data(show_spinner=False)
+def people():
+    return playable()
+
+
+# ---------------------------------------------------------------- page: play
+def say_worker(g, text, speaker="Assistant"):
+    g.events.append({"who": "worker", "text": f"**{speaker}:** {text}"})
+
+
+def show_events(g):
+    for e in g.events:
+        if e["who"] == "you":
+            with st.chat_message("user", avatar="🧑"):
+                st.markdown(e["text"])
+        elif e["who"] == "worker":
+            with st.chat_message("assistant", avatar="📞"):
+                st.markdown(e["text"])
+        elif e["who"] == "plan":
+            with st.chat_message("assistant", avatar="🗂️"):
+                st.markdown(e["text"])
+        else:
+            st.caption(e["text"])
+
+
+def free_text_form(key, label, button="Send"):
+    with st.form(key, clear_on_submit=True):
+        text = st.text_area(label, height=90)
+        sent = st.form_submit_button(button, type="primary")
+    if sent and not text.strip():
+        st.warning("Please type an answer, even a short one.")
+        return None
+    return text.strip() if sent else None
+
+
+def claude_conversation(g, h):
+    """Claude mode: the model decides each next question. Returns True while it is still running."""
+    key = f"claude_out_{h['id']}"
+    if key not in st.session_state:
+        with st.spinner("Claude is thinking..."):
+            st.session_state[key] = g.claude_step(h)
+    out = st.session_state[key]
+    if out is None:
+        return False                       # Claude failed: fall back to keyword mode
+    for who, text in g.chat:
+        with st.chat_message("user" if who == "entrepreneur" else "assistant",
+                             avatar="🧑" if who == "entrepreneur" else "📞"):
+            st.markdown(text)
+    if out.get("reasoning"):
+        st.caption(f"Worker's reasoning: {out['reasoning']}")
+    if out.get("action") == "finish":
+        with st.chat_message("assistant", avatar="📞"):
+            st.markdown(out.get("say", ""))
+        if st.button("Continue", type="primary"):
+            for who, text in g.chat:
+                g.events.append({"who": "you" if who == "entrepreneur" else "worker", "text": text})
+            say_worker(g, out.get("say", ""))
+            del st.session_state[key]
+            with st.spinner("The worker is carrying on..."):
+                g.claude_finish(h, out)
+            st.rerun()
+        return True
+    reply = free_text_form(f"claude_form_{h['id']}_{len(g.chat)}", f"Answer as {g.me}")
+    if reply:
+        with st.spinner("Claude is thinking..."):
+            st.session_state[key] = g.claude_step(h, reply)
+        st.rerun()
+    return True
+
+
+def ask_you(g, h):
+    ctx, kind, me = h["ctx"], h["kind"], g.me
+    st.divider()
+
+    if kind == "live_checkin":
+        st.markdown(f"#### Check-in ({h['channel']}, in {ctx['language']})")
+        if g.llm is not None and claude_conversation(g, h):
+            return
+        extra = (" You have no phone of your own, so it sent an Eko field agent with its questions."
+                 if h["speaker"] == "Field agent" else "")
+        st.caption(f"The worker starts the conversation.{extra} In a real call this would be spoken in "
+                   f"{ctx['language']}. Mention what really gets in the way: time, money, family, fear, "
+                   "the network, and so on.")
+        question = f"Namaste {me}. {ctx['why_calling']} {ctx['opening']}"
+        with st.chat_message("assistant", avatar="📞"):
+            st.markdown(f"**{h['speaker']}:** {question}")
+        text = free_text_form(f"f_{h['id']}", f"Answer as {me}, in your own words")
+        if text:
+            say_worker(g, question, h["speaker"])
+            g.answer({"transcript": text, "channel": "typed (you)"}, text)
+            st.rerun()
+
+    elif kind == "live_confirm":
+        lines = "\n".join(f"- {u['label']}  \n  *COM-B code {u['comb']}: {u['comb_name']}*" for u in ctx["understood"])
+        question = f"Let me check I understood you. What I heard:\n\n{lines}\n\nIs that right?"
+        with st.chat_message("assistant", avatar="📞"):
+            st.markdown(question)
+        c1, c2 = st.columns(2)
+        if c1.button("Yes, that's right", type="primary", width="stretch"):
+            say_worker(g, question)
+            g.answer({"correct": True}, "Yes")
+            st.rerun()
+        if c2.button("No, that's wrong", width="stretch"):
+            say_worker(g, question)
+            g.answer({"correct": False}, "No")
+            say_worker(g, "Thank you for correcting me. I will ask one short question instead of guessing.")
+            st.rerun()
+
+    elif kind == "clarify":
+        question = ("I am not sure I understood why. Which of these is closest to your situation? "
+                    "(On a real call you would press the number on the keypad.)")
+        with st.chat_message("assistant", avatar="📞"):
+            st.markdown(question)
+        opts = ctx["options"]
+        with st.form(f"f_{h['id']}"):
+            picks = st.multiselect("Pick one or two", list(opts), format_func=lambda k: f"{k}. {opts[k]}",
+                                   max_selections=2)
+            sent = st.form_submit_button("Send", type="primary")
+        if sent:
+            if not picks:
+                st.warning("Please pick at least one.")
+            else:
+                say_worker(g, question + "\n\n" + "\n".join(f"{k}. {v}" for k, v in opts.items()))
+                g.answer({"choices": picks, "channel": "keypad (you)"}, "Pressed " + " and ".join(picks))
+                st.rerun()
+
+    elif kind == "approval":
+        d = ctx["draft"]
+        st.markdown(f"#### Voice note to you ({d.get('language', '')})")
+        st.caption("The worker wants your OK before anything reaches your customers.")
+        body = f"**Message to you:** {d['text']}"
+        if d.get("customer_draft"):
+            body += f"\n\n**Draft for customers:** {d['customer_draft']}"
+        body += f"\n\n**Why it suggests this:** {ctx['why']}"
+        with st.chat_message("assistant", avatar="📞"):
+            st.markdown(body)
+        choice = st.radio("Your answer", ["Approve", "Approve with my own wording", "Decline"], horizontal=True,
+                          key=f"r_{h['id']}")
+        with st.form(f"f_{h['id']}"):
+            extra = ""
+            if choice == "Approve with my own wording":
+                extra = st.text_area("Type the message you want to send instead")
+            elif choice == "Decline":
+                extra = st.text_input("Why not? (one line)")
+            sent = st.form_submit_button("Send answer", type="primary")
+        if sent:
+            say_worker(g, body)
+            if choice == "Approve":
+                g.answer({"decision": "approve"}, "Approve")
+            elif choice == "Decline":
+                g.answer({"decision": "decline", "reason": extra}, f"Decline: {extra}" if extra else "Decline")
+            else:
+                g.answer({"decision": "approve", "edited_text": extra}, f"Approve, but send this instead: {extra}")
+            st.rerun()
+
+    elif kind == "live_midpoint":
+        st.markdown("#### Week-4 follow-up")
+        st.info(ctx["progress"])
+        if g.llm is not None and claude_conversation(g, h):
+            return
+        question = "How is the help going? Have you been able to try it? What got in the way?"
+        with st.chat_message("assistant", avatar="📞"):
+            st.markdown(f"**Assistant:** {question}")
+        with st.form(f"f_{h['id']}"):
+            text = st.text_area(f"Answer as {me}", height=90)
+            working = st.radio("Is it helping so far?", ["Yes", "No"], horizontal=True)
+            sent = st.form_submit_button("Send", type="primary")
+        if sent:
+            say_worker(g, f"Week-4 follow-up. {ctx['progress']} {question}")
+            g.answer({"transcript": text.strip(), "working": working == "Yes"},
+                     f"{text.strip()}  \n*Is it helping? {working}*" if text.strip() else f"*Is it helping? {working}*")
+            st.rerun()
+
+    else:
+        g.answer({"ack": True})
+        st.rerun()
+
+
+def show_result(g):
+    st.divider()
+    r = g.result()
+    st.success(f"The worker ran all {r['weeks']} simulated weeks, checked progress at week 4, and answered "
+               "the Eko team and the other 29 entrepreneurs along the way.")
+    st.markdown("### Your result (simulated)")
+    if r.get("series"):
+        df = pd.DataFrame(r["series"]).set_index("week")
+        st.caption(r["unit"] + " each week: you vs the average of people on your path in the holdout group "
+                   "(who got no help).")
+        st.line_chart(df)
+    for line in r["lines"]:
+        st.markdown(f"- {line}")
+    if r.get("group"):
+        st.markdown(f"**{r['group']}**")
+    if r["outbox"]:
+        with st.expander("Everything the worker 'sent' (nothing real was contacted)"):
+            st.download_button("Download outbox.jsonl", r["outbox"], file_name="outbox.jsonl")
+            rows = [json.loads(l) for l in r["outbox"].splitlines() if l.strip()]
+            mine = [x for x in rows if json.dumps(x).find(f'"{g.eid}"') >= 0]
+            st.json(mine[:50] if mine else rows[:50], expanded=False)
+
+
+def page_play():
+    st.title("Try a check-in")
+    st.markdown("You play one **synthetic** micro-entrepreneur. The AI worker noticed something in your records "
+                "and calls you. Answer in your own words. It codes your reasons with COM-B, picks help that fits, "
+                "asks your OK before anything reaches your customers, and runs 8 simulated weeks. Simulated "
+                "people answer for the other 29 entrepreneurs and the Eko team. Nothing real is contacted.")
+
+    g = st.session_state.get("game")
+    if g is None:
+        ps = people()
+        label = {p["id"]: f"{p['id']}  {p['name']}: {p['business']} ({p['path']})" for p in ps}
+        ids = [p["id"] for p in ps]
+        eid = st.selectbox("Who do you want to play?", ids, index=ids.index("P09") if "P09" in ids else 0,
+                           format_func=lambda k: label[k])
+        use_claude = False
+        if owner_key():
+            use_claude = st.toggle("Let Claude run the conversation", value=False,
+                                   help="Claude decides what to ask next, codes your reasons and words the help. "
+                                        "The rules still decide what is allowed.")
+        else:
+            st.caption("Running in the free keyword mode. It misses many free-text answers, so expect a "
+                       "multiple-choice question when it is not sure.")
+        if st.button("Start the check-in", type="primary"):
+            with st.spinner("The worker is reading everyone's records..."):
+                st.session_state.game = Game(eid, make_brain() if use_claude else None)
+            st.rerun()
+        return
+
+    with st.container(border=True):
+        st.markdown(g.intro["who"])
+        st.markdown(f"**What the worker saw in your last 12 weeks:** {g.intro['saw']}  \n"
+                    f"**So it put you on:** {g.intro['path']}")
+        st.caption(f"The worker's goal: {g.intro['goal']}")
+        if g.llm is not None:
+            st.caption(f"Claude mode on ({g.llm.model}). The rules still decide what is allowed.")
+    if st.button("Start over with someone else"):
+        g.cleanup()
+        for k in [k for k in st.session_state if k.startswith("claude_out_")]:
+            del st.session_state[k]
+        del st.session_state["game"]
+        st.rerun()
+
+    show_events(g)
+    if g.finished:
+        show_result(g)
+    else:
+        h = g.current()
+        if h is None:
+            with st.spinner("The worker is carrying on..."):
+                g.advance()
+            st.rerun()
+        ask_you(g, h)
+
+
+# ---------------------------------------------------------------- page: results
+def load(name):
+    p = os.path.join(OUT, name)
+    if not os.path.exists(p):
+        return None
+    with open(p, encoding="utf-8") as f:
+        return json.load(f) if name.endswith(".json") else f.read()
+
+
+def page_results():
+    st.title("Results of the automatic runs")
+    st.markdown("Saved results from `outputs/`, produced by `bash run_all.sh` on synthetic data. "
+                "The worker runs on its own, simulated people answer its questions, and its effect is "
+                "measured against a holdout group of 6 people picked at random.")
+
+    mw = load("many_worlds.json")
+    if mw:
+        b = mw["base"]
+        st.header(f"Across {b['worlds']} simulated worlds")
+        st.caption("Same people and same worker; only the chance in the simulated world changes.")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Sales target met", f"{b['share_goal_sales']:.0%}", help=f"Mean lift {b['sales_did_mean_pct']}% (target 5%)")
+        c2.metric("Repeat target met", f"{b['share_goal_repeat']:.0%}", help=f"Mean lift {b['repeat_did_mean_pp']} points (target 5)")
+        c3.metric("Re-adoption target met", f"{b['share_goal_readoption']:.0%}",
+                  help=f"Mean {b['readoption_treated_mean']:.0%} treated vs {b['readoption_holdout_mean']:.0%} holdout (target 35%)")
+        c4.metric("Pooled test significant", f"{b['share_pooled_significant']:.0%}")
+        st.caption("Share of worlds in which each target was met.")
+
+    md = load("many_worlds.md")
+    if md:
+        with st.expander("Sensitivity sweeps (how the results change with the assumed effect sizes)"):
+            st.markdown(md.split("\n", 1)[1] if md.startswith("#") else md)
+
+    sr = load("scenario_results.md")
+    if sr:
+        st.header("One normal run and three adverse scenarios")
+        st.markdown(sr.split("\n", 1)[1] if sr.startswith("#") else sr)
+
+    ab = load("ablation.json")
+    if ab:
+        st.header("Ablation: which parts of the worker matter")
+        st.caption("Five versions of the worker, 30 simulated worlds each.")
+        df = pd.DataFrame(ab).T.rename(columns={
+            "repeat_lift_pp": "Repeat lift (points)", "sales_lift_pct": "Sales lift (%)",
+            "readoption_treated": "Re-adoption (treated)", "worlds_meeting_all_three": "Worlds meeting all 3",
+            "pooled_significant": "Pooled test significant", "match_rate_mean": "Help matching a true reason"})
+        st.dataframe(df, width="stretch")
+
+    mc = load("model_comparison.json")
+    if mc:
+        st.header("Reading reasons from interview text: methods compared")
+        rows = [{k: v for k, v in m.items() if k != "errors"} for m in mc]
+        st.dataframe(pd.DataFrame(rows).set_index("approach"), width="stretch")
+
+
+def page_about():
+    readme = os.path.join(HERE, "README.md")
+    st.markdown(open(readme, encoding="utf-8").read())
+
+
+pages = {"Try a check-in": page_play, "Results": page_results, "About the prototype": page_about}
+with st.sidebar:
+    st.markdown("### Eko Growth Worker")
+    st.caption("A prototype AI worker for 30 synthetic micro-entrepreneurs. All data is synthetic.")
+    choice = st.radio("Go to", list(pages), label_visibility="collapsed")
+pages[choice]()

@@ -1,0 +1,218 @@
+[
+  {
+    "approach": "A_rules",
+    "precision": 0.692,
+    "recall": 0.3,
+    "f1": 0.419,
+    "exact_match": "6/30",
+    "latency_ms_per_note": 0.01,
+    "errors": [
+      {
+        "id": "P01",
+        "missed": [
+          "care_time"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P02",
+        "missed": [
+          "single_buyer"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P03",
+        "missed": [
+          "fear_contact"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P04",
+        "missed": [
+          "account_not_own"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P05",
+        "missed": [
+          "single_buyer"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P06",
+        "missed": [
+          "single_buyer"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P07",
+        "missed": [],
+        "extra": [
+          "app_confidence"
+        ]
+      },
+      {
+        "id": "P10",
+        "missed": [
+          "lost_trust"
+        ],
+        "extra": []
+      }
+    ],
+    "cost_usd_30_notes": 0.0,
+    "privacy": "fully local, nothing leaves the device"
+  },
+  {
+    "approach": "B_naive_bayes",
+    "precision": 0.5,
+    "recall": 0.233,
+    "f1": 0.318,
+    "exact_match": "7/30",
+    "latency_ms_per_note": 0.069,
+    "errors": [
+      {
+        "id": "P01",
+        "missed": [
+          "care_time"
+        ],
+        "extra": [
+          "account_not_own"
+        ]
+      },
+      {
+        "id": "P02",
+        "missed": [
+          "single_buyer"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P05",
+        "missed": [
+          "single_buyer"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P06",
+        "missed": [
+          "single_buyer"
+        ],
+        "extra": [
+          "channel_unprofitable"
+        ]
+      },
+      {
+        "id": "P07",
+        "missed": [
+          "platform_competition"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P08",
+        "missed": [
+          "paperwork_travel"
+        ],
+        "extra": [
+          "account_not_own"
+        ]
+      },
+      {
+        "id": "P09",
+        "missed": [
+          "fear_digital_payments"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P10",
+        "missed": [
+          "lost_trust"
+        ],
+        "extra": []
+      }
+    ],
+    "cost_usd_30_notes": 0.0,
+    "privacy": "fully local, nothing leaves the device"
+  },
+  {
+    "approach": "D_hybrid_rules_nb",
+    "precision": 0.542,
+    "recall": 0.433,
+    "f1": 0.481,
+    "exact_match": "8/30",
+    "latency_ms_per_note": 0.074,
+    "errors": [
+      {
+        "id": "P01",
+        "missed": [
+          "care_time"
+        ],
+        "extra": [
+          "account_not_own"
+        ]
+      },
+      {
+        "id": "P02",
+        "missed": [
+          "single_buyer"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P05",
+        "missed": [
+          "single_buyer"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P06",
+        "missed": [
+          "single_buyer"
+        ],
+        "extra": [
+          "channel_unprofitable"
+        ]
+      },
+      {
+        "id": "P07",
+        "missed": [],
+        "extra": [
+          "app_confidence"
+        ]
+      },
+      {
+        "id": "P08",
+        "missed": [],
+        "extra": [
+          "account_not_own"
+        ]
+      },
+      {
+        "id": "P10",
+        "missed": [
+          "lost_trust"
+        ],
+        "extra": []
+      },
+      {
+        "id": "P12",
+        "missed": [
+          "care_time"
+        ],
+        "extra": [
+          "channel_unprofitable"
+        ]
+      }
+    ],
+    "cost_usd_30_notes": 0.0,
+    "privacy": "fully local, nothing leaves the device"
+  }
+]

@@ -1,0 +1,42 @@
+{
+  "V0_segment_only": {
+    "repeat_lift_pp": 1.79,
+    "sales_lift_pct": 4.97,
+    "readoption_treated": 0.14,
+    "worlds_meeting_all_three": "0/30",
+    "pooled_significant": "0/30",
+    "match_rate_mean": 0.19
+  },
+  "V1_rules_no_clarify": {
+    "repeat_lift_pp": 2.71,
+    "sales_lift_pct": 4.86,
+    "readoption_treated": 0.14,
+    "worlds_meeting_all_three": "0/30",
+    "pooled_significant": "0/30",
+    "match_rate_mean": 0.24
+  },
+  "V2_full": {
+    "repeat_lift_pp": 4.33,
+    "sales_lift_pct": 6.53,
+    "readoption_treated": 0.19,
+    "worlds_meeting_all_three": "1/30",
+    "pooled_significant": "2/30",
+    "match_rate_mean": 0.91
+  },
+  "V3_full_no_adapt": {
+    "repeat_lift_pp": 4.33,
+    "sales_lift_pct": 6.53,
+    "readoption_treated": 0.19,
+    "worlds_meeting_all_three": "1/30",
+    "pooled_significant": "2/30",
+    "match_rate_mean": 0.91
+  },
+  "V4_oracle": {
+    "repeat_lift_pp": 4.26,
+    "sales_lift_pct": 6.38,
+    "readoption_treated": 0.2,
+    "worlds_meeting_all_three": "1/30",
+    "pooled_significant": "2/30",
+    "match_rate_mean": 1.0
+  }
+}

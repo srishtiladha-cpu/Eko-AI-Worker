@@ -1,0 +1,269 @@
+"""The interactive check-in game from play.py, reshaped for a web page.
+
+play.py asks questions at the terminal with input(). A web page cannot wait like that, so this
+module turns the same loop into small steps: the page shows the question that is waiting for you,
+you answer it, and the worker carries on until it needs you again.
+
+Each Game writes its own SQLite file in a fresh temporary folder, so several visitors can play at
+once without seeing each other's games. No Worker or database connection is kept between steps
+(the web server may run each step on a different thread), only the folder path and plain data.
+"""
+import json
+import os
+import shutil
+import statistics
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from worker import config as C                 # noqa: E402
+from worker.agent import Worker                # noqa: E402
+from worker.humans import default_policy       # noqa: E402
+
+DATA = os.path.join(HERE, "data")
+RUN = "play"
+MAX_ROUNDS = 20
+
+STATUS_WORDS = {"done": "done", "awaiting_entrepreneur": "waiting for your OK",
+                "awaiting_eko_team": "waiting for the Eko team", "retired": "stopped", "declined": "you said no"}
+HOW = {"ivr": "IVR phone call", "whatsapp_voice": "WhatsApp voice note", "field_agent": "Eko field agent visit"}
+
+
+def playable():
+    """People who can be played: not in the holdout, opted in, and on one of the three paths."""
+    tmp = tempfile.mkdtemp(prefix="eko-list-")
+    try:
+        st = Worker(RUN, DATA, tmp, options={"live": []})
+        st.run()
+        s = st.state
+        return [{"id": e, "name": s["profiles"][e]["display_name"].split(" (")[0],
+                 "business": s["profiles"][e]["business_type"],
+                 "path": C.PATHS[s["segments"][e]["primary"]]["name"]}
+                for e in sorted(s["profiles"]) if e not in s["holdout"]
+                and s["profiles"][e]["consent_to_tips"] == "yes" and s["segments"][e]["primary"] in C.PATHS]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+class Game:
+    def __init__(self, eid, llm=None):
+        self.eid = eid
+        self.dir = tempfile.mkdtemp(prefix="eko-game-")
+        self.opts = {"live": [eid]}
+        self.llm = llm
+        if llm is not None:
+            self.opts["llm"] = llm
+        self.events = []          # what the page shows, in order: {"who": "worker"|"you"|"note", "text": ...}
+        self.pending = []         # handoff ids waiting for the player
+        self.rounds = 0
+        self.shown_reasons = False
+        self.seen = {}
+        self.chat = []            # Claude mode: the current model-led conversation, [(who, text), ...]
+        self.chat_answers = []
+        self.finished = False
+        w = self._worker()
+        w.run()
+        s = w.state
+        p = s["profiles"][eid]
+        self.me = p["display_name"].split(" (")[0]
+        self.profile = {k: p.get(k) for k in ("business_type", "location_type", "state", "language", "device",
+                                              "channel", "dropped_service")}
+        b, seg = s["baseline"][eid], s["segments"][eid]["primary"]
+        self.path = seg
+        self.intro = {
+            "who": f"You are **{self.me}**: {p['business_type']}, {p['location_type']}, {p['state']}. "
+                   f"You speak {p['language']} and use a {p['device']} (the worker reaches you by "
+                   f"{p['channel'].replace('_', ' ')}).",
+            "goal": C.GOAL["statement"],
+            "saw": f"Repeat-customer rate {b['pre_repeat_rate']}% (trend {b['slope_pp']:+} points a week), "
+                   f"sales growth {b['sales_growth']:+.1%}, service uses {b['svc_early']} early on vs "
+                   f"{b['svc_late']} recently.",
+            "path": C.PATHS.get(seg, {}).get("name", seg),
+        }
+        self.advance()
+
+    # ------------------------------------------------------------------ plumbing
+    def _worker(self):
+        return Worker(RUN, DATA, self.dir, options=self.opts)
+
+    def drop_to_keywords(self, err):
+        self.events.append({"who": "note", "text": f"Claude is not available ({str(err)[:160]}). "
+                                                   "Carrying on in free keyword mode."})
+        self.llm = None
+        self.opts.pop("llm", None)
+
+    def cleanup(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    # ------------------------------------------------------------------ the loop
+    def advance(self):
+        """Run the worker until a question for the player is waiting, or the 8 weeks are over."""
+        while True:
+            w = self._worker()
+            mine = []
+            for h in w.m.handoffs(status="open"):
+                if h["entity"] == self.eid and h["to_whom"] == "entrepreneur":
+                    mine.append(h["id"])
+                else:
+                    w.m.answer_handoff(h["id"], default_policy(h))
+            if mine:
+                self.pending = mine
+                return
+            if w.state["status"] == "DONE" or self.rounds >= MAX_ROUNDS:
+                self.finished = True
+                return
+            self.rounds += 1
+            w = self._worker()
+            w.run()
+            self._after_run(w)
+
+    def _after_run(self, w):
+        eid = self.eid
+        if not self.shown_reasons and w.state.get("checkins", {}).get(eid):
+            self.shown_reasons = True
+            found = [r for r in w.m.related(eid, "HAS_BARRIER") if r["weight"] >= 0.4]
+            self.events.append({"who": "note", "text": "What the worker now holds about why: " + (
+                "; ".join(f"{C.BARRIERS[r['obj']]['label']} [{C.BARRIERS[r['obj']]['comb']}]" for r in found)
+                if found else "nothing it is sure of yet, so it will ask you one short question.")})
+        plan_text = self._plan_text(w)
+        if plan_text:
+            self.events.append({"who": "plan", "text": plan_text})
+
+    def _plan_text(self, w):
+        eid, seen = self.eid, self.seen
+        p = w.state.get("plan", {}).get(eid)
+        if not p:
+            return ""
+        items = {k: v for k, v in w.state["items"].items() if v["eid"] == eid}
+        now = {k: v["status"] for k, v in items.items()}
+        note = p.get("note", "")
+        if now == seen.get("items") and note == seen.get("note"):
+            return ""
+        lines = []
+        if note and note != seen.get("note"):
+            lines.append(f"Worker's note: {note}.")
+        if p.get("planned_by") and not seen.get("planned_by"):
+            lines.append(f"Plan chosen by {p['planned_by']}.")
+            seen["planned_by"] = True
+        if items:
+            lines.append("**The worker's plan for you:**")
+            for k, it in items.items():
+                label = C.INTERVENTIONS[it["iv"]]["label"] if it["iv"] in C.INTERVENTIONS else it["iv"]
+                lines.append(f"- {label} *({STATUS_WORDS.get(it['status'], it['status'])})*")
+                if it["iv"] in C.INTERVENTIONS and k not in seen.get("items", {}):
+                    spec = C.INTERVENTIONS[it["iv"]]
+                    mine = p.get("why_for_them", {}).get(it["iv"])
+                    lines.append(f"    - why: {mine or spec['mechanism']} (approach: {spec['function']})")
+        seen["items"], seen["note"] = now, note
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------------ the question waiting for you
+    def current(self):
+        """The handoff waiting for the player, with its context parsed, or None."""
+        if not self.pending:
+            return None
+        h = self._worker().m.handoff(self.pending[0])
+        h["ctx"] = json.loads(h["context"])
+        if h["kind"] == "live_checkin":
+            ch = h["question"].split(" check-in")[0]
+            h["channel"] = HOW.get(ch, ch)
+            h["speaker"] = "Field agent" if ch == "field_agent" else "Assistant"
+        return h
+
+    def answer(self, response, shown_as=None):
+        """Record the player's answer to the waiting question and let the worker carry on."""
+        hid = self.pending.pop(0)
+        self._worker().m.answer_handoff(hid, response)
+        if shown_as:
+            self.events.append({"who": "you", "text": shown_as})
+        if not self.pending:
+            self.advance()
+
+    # ------------------------------------------------------------------ Claude mode conversations
+    def claude_ctx(self, h):
+        ctx = h["ctx"]
+        if h["kind"] == "live_checkin":
+            return {"name": self.me, "business": self.profile["business_type"],
+                    "location": f"{self.profile['location_type']}, {self.profile['state']}",
+                    "language": ctx["language"], "path": ctx["path"], "why_calling": ctx["why_calling"],
+                    "dropped_service": ctx.get("dropped_service")}
+        return {"name": self.me, **ctx}
+
+    def claude_step(self, h, reply=None):
+        """One turn of a model-led conversation. Returns the model's output, or None if Claude failed."""
+        if reply is not None:
+            self.chat.append(("entrepreneur", reply))
+            self.chat_answers.append(reply)
+        turn = self.llm.checkin_turn if h["kind"] == "live_checkin" else self.llm.midpoint_turn
+        try:
+            out = turn(self.claude_ctx(h), self.chat)
+        except Exception as e:      # any failure: carry on in keyword mode
+            self.drop_to_keywords(e)
+            return None
+        if out.get("action") != "finish":
+            self.chat.append(("assistant", out.get("say", "")))
+        return out
+
+    def claude_finish(self, h, out):
+        answers = " | ".join(self.chat_answers)
+        if h["kind"] == "live_checkin":
+            resp = {"transcript": answers, "barriers": out.get("barriers", []),
+                    "summary": out.get("summary", ""), "by": "claude"}
+        else:
+            resp = {"transcript": answers, "barriers": out.get("barriers", []),
+                    "working": out.get("working"), "swap_to": out.get("swap_to"),
+                    "message_to_entrepreneur": out.get("message_to_entrepreneur", ""),
+                    "summary": out.get("summary", ""), "by": "claude"}
+        self.chat, self.chat_answers = [], []
+        self.answer(resp)
+
+    # ------------------------------------------------------------------ the result
+    def result(self):
+        w = self._worker()
+        s = w.state
+        eid, seg = self.eid, self.path
+        ms = s.get("measure", {})
+        out = {"weeks": ms.get("week", 0), "path": seg, "lines": []}
+        weekly = ms.get("weekly", {})
+        peers = [h for h in s["holdout"] if s["segments"][h]["primary"] == seg]
+        if seg == "DISENGAGED":
+            rep = ms.get("self_reports", {}).get(eid, {})
+            out["lines"].append(f"Your check-ins: back using the service at week 4: {rep.get('4')}, "
+                                f"at week 8: {rep.get('8')}.")
+        elif weekly:
+            key, unit = ("sales_inr", "Sales (Rs)") if seg == "STAGNANT_SALES" else ("repeat_rate", "Repeat-customer rate (%)")
+            out["unit"] = unit
+            out["series"] = {
+                "week": list(range(1, 9)),
+                "You": [round(weekly[str(k)][eid][key], 1) for k in range(1, 9)],
+                "Holdout average": [round(statistics.mean(weekly[str(k)][h][key] for h in peers), 1)
+                                    for k in range(1, 9)],
+            }
+        lab = lambda iv: C.INTERVENTIONS[iv]["label"] if iv in C.INTERVENTIONS else iv
+        for a in ms.get("adaptations", []):
+            if a["eid"] == eid:
+                out["lines"].append(f"At week 4 the worker changed your plan: it added '{lab(a['added'])}'"
+                                    + (f" and stopped '{lab(a['dropped'])}'." if a["dropped"] else "."))
+        mp = s.get("midpoint_done", {}).get(eid)
+        if mp and mp.get("escalated"):
+            out["lines"].append("At week 4 you said it was not working and nothing else on file fitted, so the "
+                                "worker asked an Eko field agent to visit you instead of guessing.")
+        elif mp and not mp.get("added"):
+            out["lines"].append("At week 4 the worker kept your plan as it was, based on what you told it.")
+        r = s.get("results")
+        if r:
+            out["group"] = (f"Whole group vs holdout: repeat rate {r['path1_repeat_did_pp']:+} points (goal +5), "
+                            f"sales {r['path2_sales_did_pct']:+}% (goal +5%), re-adoption "
+                            f"{r['path3_readoption_treated']:.0%} vs {r['path3_readoption_holdout']:.0%} (goal 35%). "
+                            f"Met own target: {r['pooled_met_treated']} treated vs {r['pooled_met_holdout']} holdout "
+                            f"(p = {r['pooled_fisher_p_one_sided']}).")
+        if self.llm is not None:
+            u = self.llm.usage
+            out["lines"].append(f"Claude use this game: {u['calls']} calls, {u['input_tokens']} input and "
+                                f"{u['output_tokens']} output tokens, about ${self.llm.cost_usd():.3f} at list prices.")
+        outbox = os.path.join(self.dir, RUN, "outbox.jsonl")
+        out["outbox"] = open(outbox, encoding="utf-8").read() if os.path.exists(outbox) else ""
+        return out
