@@ -153,6 +153,12 @@ CLARIFY_OPTIONS = {
                    "network_failure", "channel_unprofitable"],
 }
 
+# Interactive mode only: common reasons added to the keypad list after the path's own options
+# (up to 9), so a person whose reason is off their path's list can still say it. Falling demand
+# comes first because it is common and leads to the Eko team, not a nudge.
+LIVE_CLARIFY_EXTRA = ["shrinking_demand", "fear_contact", "care_time", "working_capital", "app_confidence",
+                      "network_failure"]
+
 # ---------------------------------------------------------------------------
 # 4. Interventions. Function = BCW intervention function allowed for that COM-B gap by the
 #    paper's Table 2 (restriction and coercion ruled out; incentives only with approval).

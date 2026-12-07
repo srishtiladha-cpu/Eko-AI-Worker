@@ -18,8 +18,11 @@ class SimulatedCrash(Exception):
 
 
 class Tools:
-    def __init__(self, memory, run_id, outdir, fail_plan=None, crash_after=None):
+    def __init__(self, memory, run_id, outdir, fail_plan=None, crash_after=None, trace=False):
         self.m = memory
+        # trace: also log every permission check as a 'permission_check' episode, for the web app's
+        # activity panel. Off in the batch runs, so their saved results do not change.
+        self.trace = trace
         self.run_id = run_id
         self.outbox = os.path.join(outdir, "outbox.jsonl")
         # fail_plan: {"tool_or_channel": n}  -> fail the first n calls
@@ -33,17 +36,26 @@ class Tools:
     def tier(self, tool):
         return TOOL_PERMISSIONS.get(tool, "FORBIDDEN")   # unknown tool = forbidden (default deny)
 
+    def log_check(self, entity, tool, outcome, reason, proposed_by="planner"):
+        if self.trace:
+            self.m.log(self.run_id, "permission_check", entity,
+                       {"tool": tool, "tier": self.tier(tool), "outcome": outcome, "reason": reason,
+                        "proposed_by": proposed_by})
+
     def call(self, tool, entity, args, idem_key, approved_by=None, proposed_by="planner"):
         """Returns a dict with 'status' in
         done | duplicate_skipped | blocked | needs_entrepreneur_approval | needs_eko_approval | failed"""
         prev = self.m.action_status(idem_key)
         if prev == "done":
+            self.log_check(entity, tool, "skipped", "already done once; never repeated", proposed_by)
             self.stats["skipped_duplicate"] += 1
             self.m.log(self.run_id, "action_skipped_duplicate", entity, {"tool": tool, "key": idem_key})
             return {"status": "duplicate_skipped"}
 
         tier = self.tier(tool)
         if tier == "FORBIDDEN":
+            self.log_check(entity, tool, "blocked", f"'{tool}' is on the forbidden list (or unknown): default deny",
+                           proposed_by)
             self.stats["blocked"] += 1
             self.m.record_action(idem_key, self.run_id, entity, tool, args, "blocked",
                                  {"reason": f"tool '{tool}' is forbidden", "proposed_by": proposed_by}, 0)
@@ -51,11 +63,16 @@ class Tools:
                        {"tool": tool, "proposed_by": proposed_by, "args": args})
             return {"status": "blocked"}
         if tier == "ENTREPRENEUR_APPROVAL" and approved_by != "entrepreneur":
+            self.log_check(entity, tool, "held", "needs the entrepreneur's OK first", proposed_by)
             self.stats["awaiting_approval"] += 1
             return {"status": "needs_entrepreneur_approval"}
         if tier == "EKO_APPROVAL" and approved_by != "eko_team":
+            self.log_check(entity, tool, "held", "needs an Eko team member's OK first", proposed_by)
             self.stats["awaiting_approval"] += 1
             return {"status": "needs_eko_approval"}
+        self.log_check(entity, tool, "allowed",
+                       f"approved by the {'entrepreneur' if approved_by == 'entrepreneur' else 'Eko team'}"
+                       if approved_by else "allowed automatically (low-risk tool)", proposed_by)
 
         # ---------------------------------------------------- execute with retry + fallback
         channels = args.get("channels", ["whatsapp_voice", "sms", "field_agent_queue"]) \

@@ -16,7 +16,7 @@ Specialised sub-agents are plain functions with one job each (kept simple on pur
 import csv, json, math, os, random, re, statistics
 
 from . import config as C
-from .classifiers import RulesClassifier
+from .classifiers import LiveRulesClassifier, RulesClassifier
 from .memory import Memory
 from .messages import render
 from .privacy import find_pii, redact
@@ -79,7 +79,7 @@ class Worker:
         self.m = Memory(os.path.join(self.out, "memory.sqlite"))
         self.opt = options or {}
         self.tools = Tools(self.m, run_id, self.out, fail_plan=self.opt.get("fail_plan"),
-                           crash_after=self.opt.get("crash_after"))
+                           crash_after=self.opt.get("crash_after"), trace=bool(self.opt.get("trace")))
         self.state = self.m.load_checkpoint(run_id) or {
             "run_id": run_id, "status": "NEW", "completed_steps": [], "goal": C.GOAL,
             "items": {}, "on_hold": {}, "insights": [], "resumes": 0}
@@ -345,6 +345,17 @@ class Worker:
     def _understood(self, eid):
         return [(r["obj"], r["weight"]) for r in self.m.related(eid, "HAS_BARRIER") if r["weight"] >= 0.4]
 
+    def _read_live_note(self, note):
+        """Code a typed answer from the person at the keyboard. Uses the wider everyday-phrasing rules
+        (classifiers.LiveRulesClassifier) unless options give another classifier. The batch runs and
+        their saved results keep the original rules."""
+        default = self.clf
+        self.clf = self.opt.get("live_classifier") or LiveRulesClassifier()
+        try:
+            self._read_note(note)
+        finally:
+            self.clf = default
+
     def _live_checkin(self, eid, p, path, questions):
         """Ask the person at the keyboard the path's opening question, code the answer with COM-B,
         read back what was understood and let them correct it. Returns 'WAIT' until both are answered."""
@@ -370,14 +381,7 @@ class Worker:
                 self._take_model_barriers(eid, resp["barriers"], resp.get("by", "model"))
                 live["coded_by"] = resp.get("by", "model")
             else:
-                live_clf = self.opt.get("live_classifier")
-                default = self.clf
-                if live_clf is not None:
-                    self.clf = live_clf
-                try:
-                    self._read_note(note)
-                finally:
-                    self.clf = default
+                self._read_live_note(note)
                 live["coded_by"] = "keyword rules"
             live["heard"] = [b for b, _ in self._understood(eid)]
             self._checkpoint()
@@ -428,13 +432,23 @@ class Worker:
                 and not self.opt.get("no_clarify") and not self.opt.get("barriers_off") \
                 and eid not in self.state.setdefault("clarified", []):
             # Not enough evidence for the "why". Ask her ONE keypad question on her path rather than guess.
-            options = C.CLARIFY_OPTIONS[seg]
+            options = list(C.CLARIFY_OPTIONS[seg])
+            labels = {str(i + 1): C.BARRIERS[o]["label"] for i, o in enumerate(options)}
+            if eid in self.opt.get("live", ()):
+                # A real person may give a reason that is not on their path's list (forgetting to follow
+                # up, falling demand...), so the interactive list adds common reasons up to the 9 keypad
+                # numbers, and 0 for "none of these". The batch runs keep the path's own list.
+                options += [o for o in C.LIVE_CLARIFY_EXTRA if o not in options][:max(0, 9 - len(options))]
+                labels = {str(i + 1): C.BARRIERS[o]["label"] for i, o in enumerate(options)}
+                labels["0"] = "None of these / something else"
+            ids = {str(i + 1): o for i, o in enumerate(options)}
+            if "0" in labels:
+                ids["0"] = None
             hid = f"H-{eid}-clarify"
             self.m.open_handoff(hid, self.run_id, eid, "entrepreneur", "clarify",
                 f"{p['channel']} question in {p['language']}: 'Which of these is closest to your situation? "
                 f"Press 1-{len(options)}.'",
-                {"options": {str(i + 1): C.BARRIERS[o]["label"] for i, o in enumerate(options)},
-                 "option_ids": {str(i + 1): o for i, o in enumerate(options)}})
+                {"options": labels, "option_ids": ids})
             self.state.setdefault("awaiting_clarify", {})[eid] = hid
             return {"active": [], "backup": ranked, "barriers": barriers, "note": "asked entrepreneur to clarify"}
         # A barrier outside her control is routed, not nudged; a reasoned exit is respected.
@@ -563,11 +577,15 @@ class Worker:
                          "why": self.state.get("plan", {}).get(eid, {}).get("why_for_them", {}).get(iv)
                                 or C.INTERVENTIONS[iv]["mechanism"]})
                     self.m.log(self.run_id, "handoff_opened", eid, {"to": who, "id": hid})
+                    self.tools.log_check(eid, tool, "held", f"needs the {'entrepreneur' if who == 'entrepreneur' else 'Eko team'}'s OK: "
+                                         "approval requested")
                     it["status"] = "awaiting_" + who; waiting = True; continue
                 if h["status"] != "answered":
                     it["status"] = "awaiting_" + who; waiting = True; continue
                 resp = json.loads(h["response"])
                 if resp.get("decision") == "decline":
+                    self.tools.log_check(eid, tool, "declined", "the entrepreneur said no, so it was not sent"
+                                         if who == "entrepreneur" else "the Eko team said no")
                     it["status"] = "declined"
                     self.m.log(self.run_id, "human_declined", eid, {"iv": iv, "reason": resp.get("reason")})
                     continue
@@ -804,7 +822,7 @@ class Worker:
                 self._read_note(note, code=False)
                 self._take_model_barriers(eid, resp["barriers"], resp.get("by", "model"))
             else:
-                self._read_note(note)
+                self._read_live_note(note)
             now = {b for b, _ in self._understood(eid)}
             new_reasons = now - before
             plan["barriers"] = [(r["obj"], round(r["weight"], 2)) for r in self.m.related(eid, "HAS_BARRIER")]
