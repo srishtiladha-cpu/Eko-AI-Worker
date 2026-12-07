@@ -10,10 +10,11 @@ A whole game replays in about a second.
 Each answer is a small dict tagged with the kind of question it answers:
     {"kind": "live_checkin", "text": "..."}
     {"kind": "live_confirm", "correct": true}
-    {"kind": "clarify", "choices": ["1", "3"]}
+    {"kind": "clarify", "choices": ["1", "3"]}       ("0" means "none of these")
     {"kind": "approval", "choice": "approve" | "edit" | "decline", "text": "..."}
     {"kind": "live_midpoint", "text": "...", "working": true}
 
+Each response also carries g.activity(), the Worker activity panel (all simulated).
 Keyword mode only. The worker's logic and the words the page shows are the same as in
 streamlit_app.py.
 """
@@ -161,7 +162,7 @@ def play(eid, answers):
             _apply(g, h, a)
         h = _settle(g)
         out = {"eid": eid, "me": g.me, "intro": g.intro, "events": g.events, "finished": g.finished,
-               "question": _question(g, h) if h is not None else None}
+               "question": _question(g, h) if h is not None else None, "activity": g.activity()}
         if g.finished:
             r = g.result()
             outbox = r.pop("outbox", "")

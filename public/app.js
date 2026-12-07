@@ -79,6 +79,9 @@ function md(src) {
 }
 
 // ------------------------------------------------------------------ helpers
+function hero(title, text, chip = "Synthetic data · nothing real is contacted") {
+  return `<div class="hero"><span class="chip"><span class="dot"></span>${esc(chip)}</span><h1>${esc(title)}</h1><p>${text}</p></div>`;
+}
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   const r = await fetch(path, opt);
@@ -100,10 +103,9 @@ let view = null;     // last answer from /api/checkin
 let busy = false;
 
 async function pagePlay() {
-  const head = `<h1>Try a check-in</h1>
-    <p>You play one <strong>synthetic</strong> micro-entrepreneur. The AI worker noticed something in your records and calls you.
-    Answer in your own words. It codes your reasons with COM-B, picks help that fits, asks your OK before anything reaches your
-    customers, and runs 8 simulated weeks. Simulated people answer for the other 29 entrepreneurs and the Eko team. Nothing real is contacted.</p>`;
+  const head = hero("Try a check-in", `You play one <strong>synthetic</strong> micro-entrepreneur. The AI worker noticed something in your
+    records and calls you. Answer in your own words. It codes your reasons with COM-B, picks help that fits, asks your OK before anything
+    reaches your customers, and runs 8 simulated weeks. Simulated people answer for the other 29 entrepreneurs and the Eko team.`);
   const game = loadGame();
   if (!game) {
     $main.innerHTML = head + `<div class="spinner">Loading the people you can play...</div>`;
@@ -137,8 +139,10 @@ function renderGame(head, v) {
       <p><strong>What the worker saw in your last 12 weeks:</strong> ${inline(intro.saw)}<br><strong>So it put you on:</strong> ${inline(intro.path)}</p>
       <div class="caption">The worker's goal: ${inline(intro.goal)}</div></div>
     <button id="over">Start over with someone else</button>`;
+  html += `<div class="play"><div class="chat">`;
   for (const e of v.events) html += e.who === "note" ? `<div class="note">${md(e.text)}</div>` : bubble(e.who, md(e.text));
   html += v.finished ? resultHtml(v) : questionHtml(v.question, v.me);
+  html += `</div>` + (v.activity ? activityHtml(v.activity) : "") + `</div>`;
   $main.innerHTML = html;
   document.getElementById("over").onclick = restart;
   if (v.finished) wireResult(v); else wireQuestion(v.question);
@@ -147,7 +151,7 @@ function renderGame(head, v) {
 function questionHtml(q, me) {
   let h = `<div class="ask">`;
   if (q.title) h += `<h3>${esc(q.title)}</h3>`;
-  if (q.info) h += `<div class="alert info">${inline(q.info)}</div>`;
+  if (q.info) h += `<div class="alert">${inline(q.info)}</div>`;
   if (q.hint && q.kind === "live_checkin") h += `<p class="caption">${inline(q.hint)}</p>`;
   if (q.hint && q.kind === "approval") h += `<p class="caption">${inline(q.hint)}</p>`;
   h += bubble("worker", md(q.say));
@@ -157,7 +161,7 @@ function questionHtml(q, me) {
     h += `<div class="row"><button class="primary" id="yes">Yes, that's right</button><button id="no">No, that's wrong</button></div>`;
   } else if (q.kind === "clarify") {
     h += `<label class="lbl">Pick one or two</label><div class="choices">` +
-      Object.entries(q.options).map(([k, t]) => `<label><input type="checkbox" value="${esc(k)}"> ${esc(k)}. ${esc(t)}</label>`).join("") +
+      Object.entries(q.options).sort(([a], [b]) => (a === "0") - (b === "0") || a.localeCompare(b, undefined, { numeric: true })).map(([k, t]) => `<label><input type="checkbox" value="${esc(k)}"> ${esc(k)}. ${esc(t)}</label>`).join("") +
       `</div><div class="row"><div><button class="primary" id="send">Send</button></div></div>`;
   } else if (q.kind === "approval") {
     h += `<label class="lbl">Your answer</label><div class="radios">
@@ -193,7 +197,7 @@ async function send(answer) {
   } catch (e) {
     busy = false;
     document.querySelectorAll(".ask button").forEach((b) => (b.disabled = false));
-    if (e.restart) return showError("<h1>Try a check-in</h1>", e);
+    if (e.restart) return showError(hero("Try a check-in", ""), e);
     warn(e.message + " Please try again.");
   }
 }
@@ -231,6 +235,38 @@ function wireQuestion(q) {
   }
 }
 
+// ------------------------------------------------------------------ the worker activity panel (all simulated)
+const words = (s) => String(s || "").replace(/_/g, " ");
+function section(title, n, body, open = true) {
+  return `<details ${open ? "open" : ""}><summary>${esc(title)} (${n})</summary>${body}</details>`;
+}
+const none = `<p class="caption">None yet.</p>`;
+function activityHtml(a) {
+  let h = `<aside class="activity"><span class="chip"><span class="dot"></span>Live · simulated</span><h3>Worker activity</h3>
+    <p class="caption">Simulated week ${a.week} of 8. Nothing real is sent: every 'sent' action is written to a local outbox file,
+    and the Eko team's answers come from simulated people.</p>`;
+  h += section("Plan", a.plan.length,
+    (a.plan_note ? `<p class="caption">Note: ${esc(a.plan_note)}</p>` : "") +
+    (a.plan.length ? "<ul>" + a.plan.map((it) => `<li>${esc(it.label)}<br><em>${esc(it.status)}${it.channel ? ", by " + esc(words(it.channel)) : ""}</em></li>`).join("") + "</ul>"
+      : `<p class="caption">No plan yet: the worker first needs to know why.</p>`));
+  h += section("Permission checks", a.checks.length,
+    `<p class="caption">Every action goes through the permission guard first. Low-risk tools run on their own, anything that reaches customers
+      needs your OK, and forbidden tools (credit, prices, rewards, exporting contacts) are always blocked.</p>` +
+    (a.checks.length ? a.checks.map((c) => `<div class="arow"><span class="badge b-${esc(c.outcome)}">${esc(c.outcome)}</span>
+      <div>${esc(c.tool)}<div class="caption">${esc(c.reason)} · permission level ${esc(words(c.tier).toLowerCase())}</div></div></div>`).join("") : none));
+  h += section("Approval requests", a.approvals.length, a.approvals.length ? "<ul>" + a.approvals.map((x) =>
+    `<li>${esc(x.question)}<br><em>asked: ${esc(x.who)} · answer: ${esc(x.status === "answered" ? x.answer : "waiting for an answer")}</em></li>`).join("") + "</ul>" : none);
+  h += section("Actions carried out, simulated", a.sent.length, a.sent.length ? "<ul>" + a.sent.map((x) =>
+    `<li><strong>${esc(x.what)}</strong><br><em>${esc(x.tool)} · by ${esc(words(x.channel))} (written to the outbox)</em>` +
+    (x.text ? `<div class="caption">Message: ${esc(x.text)}</div>` : "") +
+    (x.customer_draft ? `<div class="caption">Draft for customers: ${esc(x.customer_draft)}</div>` : "") + "</li>").join("") + "</ul>" : none);
+  h += section("Handoffs to the Eko team", a.eko.length,
+    `<p class="caption">Questions the worker passed to a person at Eko instead of acting itself. Answers are simulated.</p>` +
+    (a.eko.length ? "<ul>" + a.eko.map((x) => `<li>${esc(x.question)}<br><em>${esc(words(x.kind))} · ${esc(x.status === "answered" ? x.answer : "waiting")}</em></li>`).join("") + "</ul>" : none),
+    a.eko.length > 0);
+  return h + `</aside>`;
+}
+
 // ------------------------------------------------------------------ the result
 function chartSvg(series, unit) {
   const W = 640, H = 260, L = 48, R = 12, T = 12, B = 34;
@@ -244,17 +280,17 @@ function chartSvg(series, unit) {
   let grid = "";
   for (let k = 0; k <= 4; k++) {
     const v = lo + ((hi - lo) * k) / 4;
-    grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e5e9e7"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#5d6762">${Math.round(v * 10) / 10}</text>`;
+    grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(244,162,89,.12)"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#CDB8A5">${Math.round(v * 10) / 10}</text>`;
   }
-  series.week.forEach((w, i) => (grid += `<text x="${x(i)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="#5d6762">${w}</text>`));
-  grid += `<text x="${(L + W - R) / 2}" y="${H - 1}" font-size="11" text-anchor="middle" fill="#5d6762">week</text>`;
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)} each week">${grid}${line(series["Holdout average"], "#9aa5a0")}${line(series.You, "#2E7D5B")}</svg>
-    <div class="legend"><span><i style="background:#2E7D5B"></i>You</span><span><i style="background:#9aa5a0"></i>Holdout average</span></div></div>`;
+  series.week.forEach((w, i) => (grid += `<text x="${x(i)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="#CDB8A5">${w}</text>`));
+  grid += `<text x="${(L + W - R) / 2}" y="${H - 1}" font-size="11" text-anchor="middle" fill="#CDB8A5">week</text>`;
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)} each week">${grid}${line(series["Holdout average"], "#8F7A68")}${line(series.You, "#F4A259")}</svg>
+    <div class="legend"><span><i style="background:#F4A259"></i>You</span><span><i style="background:#8F7A68"></i>Holdout average</span></div></div>`;
 }
 
 function resultHtml(v) {
   const r = v.result;
-  let h = `<div class="ask"><div class="alert ok">The worker ran all ${r.weeks} simulated weeks, checked progress at week 4, and answered the Eko team and the other 29 entrepreneurs along the way.</div>
+  let h = `<div class="ask"><div class="done"><span class="dot"></span><div>The worker ran all ${r.weeks} simulated weeks, checked progress at week 4, and answered the Eko team and the other 29 entrepreneurs along the way.</div></div>
     <h2>Your result (simulated)</h2>`;
   if (r.series) h += `<p class="caption">${esc(r.unit)} each week: you vs the average of people on your path in the holdout group (who got no help).</p>` + chartSvg(r.series, r.unit);
   if (r.lines.length) h += "<ul>" + r.lines.map((l) => `<li>${inline(l)}</li>`).join("") + "</ul>";
@@ -289,11 +325,12 @@ function table(rows, cols, firstHeader) {
 }
 
 async function pageResults() {
-  $main.innerHTML = `<h1>Results of the automatic runs</h1><div class="spinner">Loading...</div>`;
+  const top = hero("Results of the automatic runs", `Saved results produced by <code>run_all.sh</code> on synthetic data. The worker runs on its own,
+    simulated people answer its questions, and its effect is measured against a holdout group of 6 people picked at random.`, "Reproducible · synthetic data");
+  $main.innerHTML = top + `<div class="spinner">Loading...</div>`;
   let d;
   try { d = await getSaved(); } catch (e) { $main.innerHTML += `<div class="alert warn">${esc(e.message)}</div>`; return; }
-  let h = `<h1>Results of the automatic runs</h1><p>Saved results from <code>outputs/</code>, produced by <code>bash run_all.sh</code> on synthetic data.
-    The worker runs on its own, simulated people answer its questions, and its effect is measured against a holdout group of 6 people picked at random.</p>`;
+  let h = top;
   const mw = d["many_worlds.json"];
   if (mw) {
     const b = mw.base;
@@ -323,7 +360,11 @@ async function pageResults() {
 
 async function pageAbout() {
   $main.innerHTML = `<div class="spinner">Loading...</div>`;
-  try { $main.innerHTML = md((await getSaved()).readme || "README not found."); }
+  const top = hero("About the prototype", "How the Eko Growth Worker is built, how to run it, and what it found.", "Prototype · version 2");
+  try {
+    const text = (await getSaved()).readme || "README not found.";
+    $main.innerHTML = top + md(text.startsWith("# ") ? text.split("\n").slice(1).join("\n") : text);
+  }
   catch (e) { $main.innerHTML = `<div class="alert warn">${esc(e.message)}</div>`; }
 }
 
@@ -333,6 +374,7 @@ function route() {
   const p = (location.hash || "#play").slice(1);
   const page = pages[p] ? p : "play";
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.dataset.page === page));
+  $main.classList.toggle("wide", page === "play");
   window.scrollTo(0, 0);
   pages[page]();
 }
