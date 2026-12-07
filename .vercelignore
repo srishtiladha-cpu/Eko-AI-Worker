@@ -1,0 +1,13 @@
+# Vercel only. The Streamlit app, its requirements.txt (streamlit, pandas, anthropic) and the
+# terminal scripts are not needed for the Vercel version, which uses only Python's standard library.
+/*
+!api
+!public
+!worker
+!webapp
+!data
+!outputs
+!vercel.json
+!README.md
+outputs/S*/
+outputs/audit_interactive.json
