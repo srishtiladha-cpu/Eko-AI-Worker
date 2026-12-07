@@ -385,6 +385,7 @@ class Worker:
                 live["coded_by"] = "keyword rules"
             live["heard"] = [b for b, _ in self._understood(eid)]
             self._checkpoint()
+            self.m.scrub_handoff(hid)     # the raw answer is not kept once it has been coded
         if not live["heard"]:
             return None          # understood nothing: the planner will ask a keypad question instead
         cid = f"H-{eid}-live_confirm"
@@ -583,11 +584,12 @@ class Worker:
                 if h["status"] != "answered":
                     it["status"] = "awaiting_" + who; waiting = True; continue
                 resp = json.loads(h["response"])
+                self.m.scrub_handoff(hid, drop=())      # keep the decision, redact numbers in any typed text
                 if resp.get("decision") == "decline":
                     self.tools.log_check(eid, tool, "declined", "the entrepreneur said no, so it was not sent"
                                          if who == "entrepreneur" else "the Eko team said no")
                     it["status"] = "declined"
-                    self.m.log(self.run_id, "human_declined", eid, {"iv": iv, "reason": resp.get("reason")})
+                    self.m.log(self.run_id, "human_declined", eid, {"iv": iv, "reason": redact(str(resp.get("reason") or ""))})
                     continue
                 if resp.get("edited_text"):
                     args["message"]["customer_draft"] = resp["edited_text"]
@@ -860,6 +862,8 @@ class Worker:
                     "lift": "from the check-in conversation", "dropped": self.state["items"][drop]["iv"] if drop else None,
                     "added": pick})
             self.m.log(self.run_id, "midpoint_checkin", eid, done[eid])
+            self._checkpoint()
+            self.m.scrub_handoff(hid)     # the raw answer is not kept once it has been coded
         return keys
 
     def _review(self, R):

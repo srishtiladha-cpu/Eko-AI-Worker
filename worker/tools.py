@@ -109,6 +109,6 @@ class Tools:
     def _execute(self, tool, entity, args, channel):
         rec = {"run_id": self.run_id, "tool": tool, "entity": entity, "channel": channel,
                "args": {k: v for k, v in args.items() if k != "channels"}}
-        with open(self.outbox, "a") as f:
+        with open(self.outbox, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         return {"written_to": "outbox", "channel": channel}

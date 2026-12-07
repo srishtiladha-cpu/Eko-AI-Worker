@@ -229,7 +229,9 @@ function wireQuestion(q) {
         : c === "decline" ? `<label class="lbl" for="t">Why not? (one line)</label><input type="text" id="t">` : "";
     };
     document.querySelectorAll("input[name=ch]").forEach((r) => (r.onchange = draw));
-    btn("send", () => send({ kind: q.kind, choice: choice(), text: val("t") }));
+    btn("send", () => choice() === "edit" && !val("t")
+      ? warn("Please type the message you want to send, or choose Approve.")
+      : send({ kind: q.kind, choice: choice(), text: val("t") }));
   } else if (q.kind === "live_midpoint") {
     btn("send", () => send({ kind: q.kind, text: val("t"), working: document.querySelector("input[name=w]:checked").value === "yes" }));
   }

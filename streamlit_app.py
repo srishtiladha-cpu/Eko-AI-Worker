@@ -198,7 +198,10 @@ def ask_you(g, h):
             elif choice == "Decline":
                 extra = st.text_input("Why not? (one line)")
             sent = st.form_submit_button("Send answer", type="primary")
-        if sent:
+        if sent and choice == "Approve with my own wording" and not extra.strip():
+            st.warning("Please type the message you want to send, or choose Approve.")
+        elif sent:
+            extra = extra.strip()
             say_worker(g, body)
             if choice == "Approve":
                 g.answer({"decision": "approve"}, "Approve")
