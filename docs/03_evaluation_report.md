@@ -7,6 +7,8 @@ to a service; half that for "partly" reasons; almost nothing otherwise. So these
 the worker's logic, safety and measurement behave as designed. They do **not** show that the
 interventions work on real entrepreneurs. That needs a field pilot.
 
+**Live demo** (same worker, as a web page, free keyword mode): [https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/](https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/), backup [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/).
+
 **Not run, to avoid the cost of an API key (stated limitations; a key fills them later, for a few cents each):**
 1. Claude mode against the real API (`python play.py P09 --claude`). It is built and was tested only
    with a stand-in that returns scripted answers.
