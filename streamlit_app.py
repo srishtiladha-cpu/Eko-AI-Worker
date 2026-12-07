@@ -66,13 +66,13 @@ def say_worker(g, text, speaker="Assistant"):
 def show_events(g):
     for e in g.events:
         if e["who"] == "you":
-            with st.chat_message("user", avatar="🧑"):
+            with st.chat_message("user", avatar=":material/person:"):
                 st.markdown(e["text"])
         elif e["who"] == "worker":
-            with st.chat_message("assistant", avatar="📞"):
+            with st.chat_message("assistant", avatar=":material/call:"):
                 st.markdown(e["text"])
         elif e["who"] == "plan":
-            with st.chat_message("assistant", avatar="🗂️"):
+            with st.chat_message("assistant", avatar=":material/checklist:"):
                 st.markdown(e["text"])
         else:
             st.caption(e["text"])
@@ -99,12 +99,12 @@ def claude_conversation(g, h):
         return False                       # Claude failed: fall back to keyword mode
     for who, text in g.chat:
         with st.chat_message("user" if who == "entrepreneur" else "assistant",
-                             avatar="🧑" if who == "entrepreneur" else "📞"):
+                             avatar=":material/person:" if who == "entrepreneur" else ":material/call:"):
             st.markdown(text)
     if out.get("reasoning"):
         st.caption(f"Worker's reasoning: {out['reasoning']}")
     if out.get("action") == "finish":
-        with st.chat_message("assistant", avatar="📞"):
+        with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(out.get("say", ""))
         if st.button("Continue", type="primary"):
             for who, text in g.chat:
@@ -137,7 +137,7 @@ def ask_you(g, h):
                    f"{ctx['language']}. Mention what really gets in the way: time, money, family, fear, "
                    "the network, and so on.")
         question = f"Namaste {me}. {ctx['why_calling']} {ctx['opening']}"
-        with st.chat_message("assistant", avatar="📞"):
+        with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(f"**{h['speaker']}:** {question}")
         text = free_text_form(f"f_{h['id']}", f"Answer as {me}, in your own words")
         if text:
@@ -148,7 +148,7 @@ def ask_you(g, h):
     elif kind == "live_confirm":
         lines = "\n".join(f"- {u['label']}  \n  *COM-B code {u['comb']}: {u['comb_name']}*" for u in ctx["understood"])
         question = f"Let me check I understood you. What I heard:\n\n{lines}\n\nIs that right?"
-        with st.chat_message("assistant", avatar="📞"):
+        with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(question)
         c1, c2 = st.columns(2)
         if c1.button("Yes, that's right", type="primary", width="stretch"):
@@ -164,7 +164,7 @@ def ask_you(g, h):
     elif kind == "clarify":
         question = ("I am not sure I understood why. Which of these is closest to your situation? "
                     "(On a real call you would press the number on the keypad.)")
-        with st.chat_message("assistant", avatar="📞"):
+        with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(question)
         opts = ctx["options"]
         with st.form(f"f_{h['id']}"):
@@ -187,7 +187,7 @@ def ask_you(g, h):
         if d.get("customer_draft"):
             body += f"\n\n**Draft for customers:** {d['customer_draft']}"
         body += f"\n\n**Why it suggests this:** {ctx['why']}"
-        with st.chat_message("assistant", avatar="📞"):
+        with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(body)
         choice = st.radio("Your answer", ["Approve", "Approve with my own wording", "Decline"], horizontal=True,
                           key=f"r_{h['id']}")
@@ -214,7 +214,7 @@ def ask_you(g, h):
         if g.llm is not None and claude_conversation(g, h):
             return
         question = "How is the help going? Have you been able to try it? What got in the way?"
-        with st.chat_message("assistant", avatar="📞"):
+        with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(f"**Assistant:** {question}")
         with st.form(f"f_{h['id']}"):
             text = st.text_area(f"Answer as {me}", height=90)
@@ -435,7 +435,7 @@ def page_about():
 
 pages = {"Try a check-in": page_play, "Results": page_results, "About the prototype": page_about}
 with st.sidebar:
-    st.markdown("## 🌱 Eko")
+    st.markdown("## Eko")
     st.markdown("**Growth Worker**")
     st.caption("A prototype AI worker for 30 synthetic micro-entrepreneurs. All data is synthetic.")
     choice = st.radio("Go to", list(pages), label_visibility="collapsed")

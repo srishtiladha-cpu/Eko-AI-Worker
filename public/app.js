@@ -92,9 +92,9 @@ async function api(path, body) {
 }
 const loadGame = () => { try { return JSON.parse(sessionStorage.getItem(KEY)); } catch { return null; } };
 const saveGame = (g) => g ? sessionStorage.setItem(KEY, JSON.stringify(g)) : sessionStorage.removeItem(KEY);
-const AV = { worker: "📞", plan: "🗂️", you: "🧑" };
+const AV = { worker: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>', plan: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>', you: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>' };
 function bubble(who, html) {
-  return `<div class="msg ${who === "you" ? "you" : ""}"><div class="av">${AV[who] || "📞"}</div><div class="bubble">${html}</div></div>`;
+  return `<div class="msg ${who === "you" ? "you" : ""}"><div class="av">${AV[who] || AV.worker}</div><div class="bubble">${html}</div></div>`;
 }
 
 // ------------------------------------------------------------------ page: try a check-in
@@ -280,12 +280,12 @@ function chartSvg(series, unit) {
   let grid = "";
   for (let k = 0; k <= 4; k++) {
     const v = lo + ((hi - lo) * k) / 4;
-    grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(244,162,89,.12)"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#CDB8A5">${Math.round(v * 10) / 10}</text>`;
+    grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#EDE2D7"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#6B5A51">${Math.round(v * 10) / 10}</text>`;
   }
-  series.week.forEach((w, i) => (grid += `<text x="${x(i)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="#CDB8A5">${w}</text>`));
-  grid += `<text x="${(L + W - R) / 2}" y="${H - 1}" font-size="11" text-anchor="middle" fill="#CDB8A5">week</text>`;
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)} each week">${grid}${line(series["Holdout average"], "#8F7A68")}${line(series.You, "#F4A259")}</svg>
-    <div class="legend"><span><i style="background:#F4A259"></i>You</span><span><i style="background:#8F7A68"></i>Holdout average</span></div></div>`;
+  series.week.forEach((w, i) => (grid += `<text x="${x(i)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="#6B5A51">${w}</text>`));
+  grid += `<text x="${(L + W - R) / 2}" y="${H - 1}" font-size="11" text-anchor="middle" fill="#6B5A51">week</text>`;
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)} each week">${grid}${line(series["Holdout average"], "#CDB6A6")}${line(series.You, "#A8644C")}</svg>
+    <div class="legend"><span><i style="background:#A8644C"></i>You</span><span><i style="background:#CDB6A6"></i>Holdout average</span></div></div>`;
 }
 
 function resultHtml(v) {
