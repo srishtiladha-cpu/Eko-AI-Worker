@@ -55,7 +55,8 @@ streamlit run streamlit_app.py
 The same two pages also run on Vercel (`vercel.json`, `api/`, `public/`, `webapp/replay.py`).
 Vercel runs short serverless functions and keeps nothing between clicks, so the browser keeps the
 check-in as its list of answers and sends it with each click; the server replays the game from
-scratch (the worker is deterministic, about a second per click) and returns what to show next.
+scratch (the worker is deterministic, about a second per click) and returns what to show next,
+with the same Worker activity panel as the Streamlit app (all simulated).
 Standard library only, keyword mode only: no API key and no Claude mode. `.vercelignore` keeps the
 Streamlit files and `requirements.txt` out of the Vercel build, so neither version affects the other.
 
