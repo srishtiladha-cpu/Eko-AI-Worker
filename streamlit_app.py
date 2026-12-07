@@ -11,18 +11,21 @@ Two pages:
 Free keyword mode by default. Claude mode is offered only when the site owner has put
 ANTHROPIC_API_KEY in the app's secrets; visitors are never asked for a key.
 """
+import html
 import json
 import os
 
 import pandas as pd
 import streamlit as st
 
+from webapp import theme
 from webapp.game import Game, playable
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "outputs")
 
 st.set_page_config(page_title="Eko Growth Worker", page_icon="🌱", layout="wide")
+theme.apply()
 
 
 # ---------------------------------------------------------------- Claude mode (owner's key only)
@@ -231,14 +234,15 @@ def ask_you(g, h):
 def show_result(g):
     st.divider()
     r = g.result()
-    st.success(f"The worker ran all {r['weeks']} simulated weeks, checked progress at week 4, and answered "
-               "the Eko team and the other 29 entrepreneurs along the way.")
+    st.markdown(f'<div class="eko-done"><span class="eko-dot"></span>The worker ran all {r["weeks"]} simulated '
+                'weeks, checked progress at week 4, and answered the Eko team and the other 29 entrepreneurs '
+                'along the way.</div>', unsafe_allow_html=True)
     st.markdown("### Your result (simulated)")
     if r.get("series"):
         df = pd.DataFrame(r["series"]).set_index("week")
         st.caption(r["unit"] + " each week: you vs the average of people on your path in the holdout group "
                    "(who got no help).")
-        st.line_chart(df)
+        st.line_chart(df, color=theme.CHART_COLORS)
     for line in r["lines"]:
         st.markdown(f"- {line}")
     if r.get("group"):
@@ -251,12 +255,10 @@ def show_result(g):
             st.json(mine[:50] if mine else rows[:50], expanded=False)
 
 
-OUTCOME_ICON = {"allowed": "✅", "held": "⏸️", "blocked": "⛔", "declined": "✋", "skipped": "↩️"}
-
-
 def show_activity(g):
     """The worker's side of the game, read from its memory after every step. All simulated."""
     a = g.activity()
+    st.markdown('<span class="eko-chip"><span class="eko-dot"></span>Live · simulated</span>', unsafe_allow_html=True)
     st.markdown("### Worker activity")
     st.caption(f"Simulated week {a['week']} of 8. Nothing real is sent: every 'sent' action is written to a "
                "local outbox file, and the Eko team's answers come from simulated people.")
@@ -275,10 +277,12 @@ def show_activity(g):
                    "rewards, exporting contacts) are always blocked.")
         if not a["checks"]:
             st.caption("None yet.")
-        for c in a["checks"]:
-            st.markdown(f"{OUTCOME_ICON.get(c['outcome'], '•')} **{c['outcome'].capitalize()}**: {c['tool']}  \n"
-                        f"<small>{c['reason']} · permission level {c['tier'].replace('_', ' ').lower()}</small>",
-                        unsafe_allow_html=True)
+        rows = "".join(
+            f'<div class="eko-row"><span class="eko-badge eko-{html.escape(c["outcome"])}">{html.escape(c["outcome"])}</span>'
+            f'<div>{html.escape(c["tool"])}<br><small>{html.escape(c["reason"])} · permission level '
+            f'{html.escape(c["tier"].replace("_", " ").lower())}</small></div></div>' for c in a["checks"])
+        if rows:
+            st.markdown(rows, unsafe_allow_html=True)
 
     with st.expander(f"Approval requests ({len(a['approvals'])})", expanded=True):
         if not a["approvals"]:
@@ -308,11 +312,11 @@ def show_activity(g):
 
 
 def page_play():
-    st.title("Try a check-in")
-    st.markdown("You play one **synthetic** micro-entrepreneur. The AI worker noticed something in your records "
-                "and calls you. Answer in your own words. It codes your reasons with COM-B, picks help that fits, "
-                "asks your OK before anything reaches your customers, and runs 8 simulated weeks. Simulated "
-                "people answer for the other 29 entrepreneurs and the Eko team. Nothing real is contacted.")
+    theme.hero("Try a check-in",
+               "You play one synthetic micro-entrepreneur. The AI worker noticed something in your records and "
+               "calls you. Answer in your own words. It codes your reasons with COM-B, picks help that fits, asks "
+               "your OK before anything reaches your customers, and runs 8 simulated weeks. Simulated people "
+               "answer for the other 29 entrepreneurs and the Eko team.")
 
     g = st.session_state.get("game")
     if g is None:
@@ -351,7 +355,7 @@ def page_play():
 
     left, right = st.columns([3, 2], gap="large")
     with right:
-        with st.container(border=True):
+        with st.container(border=True, key="activity"):
             show_activity(g)
     with left:
         show_events(g)
@@ -376,10 +380,10 @@ def load(name):
 
 
 def page_results():
-    st.title("Results of the automatic runs")
-    st.markdown("Saved results from `outputs/`, produced by `bash run_all.sh` on synthetic data. "
-                "The worker runs on its own, simulated people answer its questions, and its effect is "
-                "measured against a holdout group of 6 people picked at random.")
+    theme.hero("Results of the automatic runs",
+               "Saved results produced by run_all.sh on synthetic data. The worker runs on its own, simulated "
+               "people answer its questions, and its effect is measured against a holdout group of 6 people "
+               "picked at random.", chip="Reproducible · synthetic data")
 
     mw = load("many_worlds.json")
     if mw:
@@ -422,13 +426,17 @@ def page_results():
 
 
 def page_about():
+    theme.hero("About the prototype", "How the Eko Growth Worker is built, how to run it, and what it found.",
+               chip="Prototype · version 2")
     readme = os.path.join(HERE, "README.md")
-    st.markdown(open(readme, encoding="utf-8").read())
+    text = open(readme, encoding="utf-8").read()
+    st.markdown(text.split("\n", 1)[1] if text.startswith("# ") else text)
 
 
 pages = {"Try a check-in": page_play, "Results": page_results, "About the prototype": page_about}
 with st.sidebar:
-    st.markdown("### Eko Growth Worker")
+    st.markdown("## 🌱 Eko")
+    st.markdown("**Growth Worker**")
     st.caption("A prototype AI worker for 30 synthetic micro-entrepreneurs. All data is synthetic.")
     choice = st.radio("Go to", list(pages), label_visibility="collapsed")
 pages[choice]()
