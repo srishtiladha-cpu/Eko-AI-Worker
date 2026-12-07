@@ -1,156 +1,150 @@
-"""The look of the web app: warm and futuristic.
+"""The look of the web app: warm, calm and coherent.
 
-Shared design tokens (the Vercel version uses the same ones in public/style.css):
-  background  #17100C deep espresso, with a soft amber glow at the top
-  surface     #22170F cards, borders rgba(244,162,89,.16), radius 18px
-  text        #F6EBDD cream, muted #CDB8A5
-  amber       #F4A259 (primary), terracotta #E0673F, blush #F2C1A0, sage #9FBF9A (success)
-  gradient    linear-gradient(120deg, #F7B267, #E0673F)
-  type        Space Grotesk (headings), Inter (body)
-Text contrast: cream on espresso is about 15:1; dark text on the amber buttons is about 9:1.
+One colour family only: cream paper with a muted terracotta accent and tints of that same hue.
+Shared design tokens (the Vercel version should use the same ones in public/style.css):
+  paper       #FBF6EF (background), card #FFFDF9, line #E6D9CC
+  ink         #3D2E28 (text, about 12:1 on paper), muted #6B5A51 (about 6:1)
+  terracotta  #A8644C accent (white text on it about 4.6:1), deep #7E4634
+  tints       #F6ECE4, #EED9CC, #DDBBA8 (same hue, lighter)
+  shape       corner radius 4px (cards 6px), square-ish buttons, thin 1px lines, no glows
+  type        Cormorant Garamond (headings), EB Garamond (body)
+  states      allowed = filled terracotta with a tick; held = terracotta outline with a pause sign;
+              blocked = dark ink with a cross; declined / skipped = plain tint
 """
 import streamlit as st
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap');
 
 :root {
-  --eko-bg: #17100C; --eko-surface: #22170F; --eko-surface-2: #2B1D13;
-  --eko-line: rgba(244,162,89,.16); --eko-text: #F6EBDD; --eko-muted: #CDB8A5;
-  --eko-amber: #F4A259; --eko-terra: #E0673F; --eko-blush: #F2C1A0; --eko-sage: #9FBF9A;
-  --eko-grad: linear-gradient(120deg, #F7B267 0%, #E0673F 100%);
-  --eko-glow: 0 0 0 1px rgba(244,162,89,.18), 0 10px 40px -12px rgba(224,103,63,.35);
+  --eko-paper: #FBF6EF; --eko-card: #FFFDF9; --eko-line: #E6D9CC;
+  --eko-ink: #3D2E28; --eko-muted: #6B5A51;
+  --eko-accent: #A8644C; --eko-deep: #7E4634;
+  --eko-tint-1: #F6ECE4; --eko-tint-2: #EED9CC; --eko-tint-3: #DDBBA8;
 }
 
-html, body, [class*="css"], .stMarkdown, .stText, p, li, label, input, textarea {
-  font-family: 'Inter', system-ui, sans-serif !important;
+html, body, [class*="css"], .stMarkdown, .stText, p, li, label, input, textarea, button, select {
+  font-family: 'EB Garamond', Garamond, Georgia, serif !important;
 }
+.stMarkdown p, .stMarkdown li, label, textarea { font-size: 1.2rem; }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { font-size: 1.08rem !important; }
+/* no italics: italic Garamond is hard to read; emphasis is upright, in the deeper terracotta */
+em, i, .stMarkdown em { font-style: normal !important; color: var(--eko-deep); font-weight: 500; }
+.eko-row, .eko-row *, .eko-done, .eko-hero, .eko-hero * { font-family: 'EB Garamond', Garamond, Georgia, serif !important; }
+.eko-hero h1 { font-family: 'Cormorant Garamond', 'EB Garamond', serif !important; }
+[data-testid="stSidebar"] [role="radiogroup"] label p, [data-baseweb="select"] *, .stButton > button p,
+[data-testid="stFormSubmitButton"] > button p, [data-testid="stWidgetLabel"] p { font-size: 1.16rem !important; }
+[data-testid="stChatMessageAvatarCustom"], [data-testid="stChatMessage"] [data-testid*="Avatar"] {
+  background: var(--eko-tint-1) !important; color: var(--eko-accent) !important; border-radius: 4px !important; }
+p, li { line-height: 1.6; }
+h1 { font-size: 2.9rem !important; } h2 { font-size: 2.3rem !important; } h3 { font-size: 1.85rem !important; } h4 { font-size: 1.5rem !important; }
 h1, h2, h3, h4, [data-testid="stHeading"] * {
-  font-family: 'Space Grotesk', 'Inter', sans-serif !important; letter-spacing: -0.01em;
+  font-family: 'Cormorant Garamond', 'EB Garamond', Garamond, serif !important; font-weight: 600 !important;
+  color: var(--eko-ink); letter-spacing: 0;
 }
+code { font-size: .9em; background: var(--eko-tint-1); color: var(--eko-deep); }
 
-/* background: deep espresso with a warm aurora at the top */
-[data-testid="stAppViewContainer"] {
-  background:
-    radial-gradient(1200px 500px at 15% -10%, rgba(244,162,89,.16), transparent 60%),
-    radial-gradient(900px 420px at 95% 0%, rgba(224,103,63,.12), transparent 60%),
-    var(--eko-bg);
-}
+[data-testid="stAppViewContainer"] { background: var(--eko-paper); }
 [data-testid="stHeader"] { background: transparent; }
-.block-container { padding-top: 2.2rem; max-width: 1280px; }
+.block-container { padding-top: 2.2rem; max-width: 1240px; }
 
 /* sidebar */
-[data-testid="stSidebar"] {
-  background: linear-gradient(180deg, #20150E 0%, #17100C 100%);
-  border-right: 1px solid var(--eko-line);
-}
-[data-testid="stSidebar"] [role="radiogroup"] label {
-  border-radius: 12px; padding: .35rem .6rem; transition: background .2s ease;
-}
-[data-testid="stSidebar"] [role="radiogroup"] label:hover { background: rgba(244,162,89,.08); }
+[data-testid="stSidebar"] { background: var(--eko-tint-1); border-right: 1px solid var(--eko-line); }
+[data-testid="stSidebar"] [role="radiogroup"] label { border-radius: 4px; padding: .3rem .6rem; }
+[data-testid="stSidebar"] [role="radiogroup"] label:hover { background: var(--eko-tint-2); }
 
 /* hero */
-.eko-hero { position: relative; padding: 1.6rem 1.8rem; margin-bottom: 1.2rem; border-radius: 24px;
-  background: linear-gradient(135deg, rgba(247,178,103,.12), rgba(224,103,63,.06) 60%, rgba(34,23,15,.4));
-  border: 1px solid var(--eko-line); box-shadow: var(--eko-glow); overflow: hidden; animation: eko-rise .6s ease both; }
-.eko-hero:after { content: ""; position: absolute; right: -60px; top: -60px; width: 220px; height: 220px;
-  border-radius: 50%; background: radial-gradient(circle, rgba(247,178,103,.35), transparent 70%); filter: blur(8px);
-  animation: eko-breathe 6s ease-in-out infinite; }
-.eko-hero h1 { margin: .2rem 0 .4rem 0; font-size: 2.3rem; line-height: 1.1;
-  background: var(--eko-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.eko-hero p { color: var(--eko-muted); margin: 0; max-width: 62ch; font-size: 1.02rem; line-height: 1.55; }
-.eko-chip { display: inline-flex; align-items: center; gap: .45rem; font-size: .78rem; font-weight: 600;
-  letter-spacing: .06em; text-transform: uppercase; color: var(--eko-blush); padding: .28rem .7rem;
-  border-radius: 999px; border: 1px solid var(--eko-line); background: rgba(244,162,89,.07); }
-.eko-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--eko-amber);
-  box-shadow: 0 0 10px var(--eko-amber); animation: eko-pulse 2.4s ease-in-out infinite; }
+.eko-hero { padding: 1.6rem 1.8rem 1.5rem; margin-bottom: 1.4rem; border-radius: 6px; background: var(--eko-card);
+  border: 1px solid var(--eko-line); border-top: 3px solid var(--eko-accent); animation: eko-rise .4s ease both; }
+.eko-hero h1 { margin: .35rem 0 .5rem 0; font-size: 2.9rem; line-height: 1.1; color: var(--eko-ink); }
+.eko-hero p { color: var(--eko-muted); margin: 0; max-width: 66ch; font-size: 1.24rem; }
+.eko-chip { display: inline-flex; align-items: center; gap: .45rem; font-size: .95rem;
+  color: var(--eko-deep); padding: .15rem .55rem; border-radius: 3px; background: var(--eko-tint-1);
+  border: 1px solid var(--eko-tint-2); }
+.eko-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--eko-accent); }
 
-/* cards: bordered containers, expanders, forms, metrics */
+/* cards */
 [data-testid="stVerticalBlockBorderWrapper"], [data-testid="stExpander"] details, [data-testid="stForm"],
 [data-testid="stMetric"] {
-  background: rgba(34,23,15,.72) !important; border: 1px solid var(--eko-line) !important;
-  border-radius: 18px !important; backdrop-filter: blur(6px);
+  background: var(--eko-card) !important; border: 1px solid var(--eko-line) !important; border-radius: 6px !important;
 }
-[data-testid="stMetric"] { padding: 1rem 1.1rem; box-shadow: var(--eko-glow); }
-[data-testid="stMetricValue"] { font-family: 'Space Grotesk', sans-serif; color: var(--eko-amber); }
-[data-testid="stExpander"] summary { border-radius: 18px; }
-[data-testid="stExpander"] summary:hover { color: var(--eko-amber); }
+[data-testid="stExpander"] details { background: var(--eko-paper) !important; }
+[data-testid="stExpander"] summary { border-radius: 4px; }
+[data-testid="stExpander"] summary p { font-weight: 600; }
+[data-testid="stMetric"] { padding: .9rem 1rem; border-top: 3px solid var(--eko-accent) !important; }
+[data-testid="stMetricLabel"] p { font-size: 1.08rem !important; }
+[data-testid="stMetricValue"] { font-family: 'Cormorant Garamond', serif; font-weight: 600; color: var(--eko-deep); }
 
 /* chat */
 [data-testid="stChatMessage"] {
-  background: rgba(43,29,19,.75); border: 1px solid var(--eko-line); border-radius: 18px;
-  padding: .85rem 1rem; margin-bottom: .6rem; animation: eko-rise .35s ease both;
+  background: var(--eko-card); border: 1px solid var(--eko-line); border-radius: 6px;
+  padding: .8rem 1rem; margin-bottom: .55rem; animation: eko-rise .3s ease both;
 }
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]),
 [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
-  background: linear-gradient(135deg, rgba(247,178,103,.16), rgba(224,103,63,.10));
-  border-color: rgba(247,178,103,.35);
+  background: var(--eko-tint-1); border-color: var(--eko-tint-2); border-left: 3px solid var(--eko-accent);
 }
+[data-testid="stChatMessageAvatarUser"], [data-testid="stChatMessageAvatarAssistant"],
+[data-testid="stChatMessage"] img { border-radius: 4px !important; }
 
 /* buttons */
 .stButton > button, [data-testid="stFormSubmitButton"] > button, .stDownloadButton > button {
-  border-radius: 14px; border: 1px solid var(--eko-line); font-weight: 600; transition: all .2s ease;
+  border-radius: 4px; border: 1px solid var(--eko-tint-3); color: var(--eko-deep); background: var(--eko-card);
+  font-weight: 600; letter-spacing: .01em; transition: background .15s ease, border-color .15s ease;
 }
 .stButton > button[kind="primary"], [data-testid="stFormSubmitButton"] > button[kind="primaryFormSubmit"],
 [data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {
-  background: var(--eko-grad) !important; color: #1A0F08 !important; border: none !important;
-  box-shadow: 0 6px 24px -8px rgba(224,103,63,.6);
+  background: var(--eko-accent) !important; color: #FFFFFF !important; border: 1px solid var(--eko-accent) !important;
 }
-.stButton > button:hover, [data-testid="stFormSubmitButton"] > button:hover {
-  transform: translateY(-1px); box-shadow: 0 10px 30px -10px rgba(244,162,89,.7);
-}
+.stButton > button:hover, [data-testid="stFormSubmitButton"] > button:hover { border-color: var(--eko-accent); background: var(--eko-tint-1); }
+[data-testid="stBaseButton-primary"]:hover, [data-testid="stBaseButton-primaryFormSubmit"]:hover {
+  background: var(--eko-deep) !important; border-color: var(--eko-deep) !important; }
 
 /* inputs */
-textarea, input, [data-baseweb="select"] > div {
-  border-radius: 14px !important; background: rgba(23,16,12,.85) !important;
-}
-textarea:focus, input:focus { box-shadow: 0 0 0 2px rgba(244,162,89,.45) !important; }
-
-/* tables */
-[data-testid="stTable"] table, .stMarkdown table { border-collapse: separate; border-spacing: 0;
-  border: 1px solid var(--eko-line); border-radius: 14px; overflow: hidden; font-size: .9rem; }
-.stMarkdown th { background: rgba(244,162,89,.10); color: var(--eko-blush); }
-.stMarkdown td, .stMarkdown th { border-color: var(--eko-line) !important; padding: .45rem .7rem; }
+textarea, input, [data-baseweb="select"] > div { border-radius: 4px !important; background: var(--eko-card) !important; }
+textarea:focus, input:focus { box-shadow: 0 0 0 2px var(--eko-tint-2) !important; }
 
 /* notices */
-[data-testid="stAlert"] { border-radius: 16px; border: 1px solid var(--eko-line);
-  background: rgba(244,162,89,.08) !important; }
-[data-testid="stAlert"] * { color: var(--eko-text) !important; }
-[data-testid="stAlertContentSuccess"], [data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) {
-  background: rgba(159,191,154,.12) !important; }
+[data-testid="stAlert"] { border-radius: 4px; }
+.eko-done { display: flex; gap: .6rem; align-items: center; padding: .9rem 1.1rem; border-radius: 6px;
+  background: var(--eko-tint-1); border: 1px solid var(--eko-tint-2); border-left: 3px solid var(--eko-accent);
+  color: var(--eko-ink); font-size: 1.18rem; animation: eko-rise .4s ease both; }
+.eko-done .eko-dot { flex: none; }
 
-.eko-done { display: flex; gap: .7rem; align-items: center; padding: 1rem 1.2rem; border-radius: 16px;
-  border: 1px solid rgba(159,191,154,.35); background: linear-gradient(135deg, rgba(159,191,154,.14), rgba(244,162,89,.06));
-  color: var(--eko-text); animation: eko-rise .4s ease both; }
-.eko-done .eko-dot { background: var(--eko-sage); box-shadow: 0 0 10px var(--eko-sage); flex: none; }
+/* tables */
+.stMarkdown table, .stMarkdown td, .stMarkdown th, [data-testid="stMetricLabel"] * { font-family: 'EB Garamond', Garamond, Georgia, serif !important; }
+.stMarkdown table { border-collapse: collapse; border: 1px solid var(--eko-line); background: var(--eko-card); font-size: 1.1rem; }
+.stMarkdown th { background: var(--eko-tint-1); color: var(--eko-ink); font-weight: 600; }
+.stMarkdown td, .stMarkdown th { border: 1px solid var(--eko-line) !important; padding: .45rem .7rem; }
 
-/* activity panel: denser text */
-.st-key-activity p, .st-key-activity li, .st-key-activity summary { font-size: .92rem; }
-.st-key-activity h3 { font-size: 1.45rem; }
-
-/* activity panel rows */
-.eko-row { display: flex; gap: .6rem; align-items: flex-start; padding: .45rem 0;
-  border-bottom: 1px dashed rgba(244,162,89,.12); animation: eko-rise .3s ease both; }
+/* activity panel */
+.st-key-activity p, .st-key-activity li, .st-key-activity summary { font-size: 1.1rem; }
+.st-key-activity h3 { font-size: 1.9rem; }
+.eko-row { display: flex; gap: .65rem; align-items: flex-start; padding: .5rem 0; border-bottom: 1px solid var(--eko-line);
+  animation: eko-rise .3s ease both; }
+.eko-row > div { font-size: 1.12rem; line-height: 1.45; }
+.stSelectbox div, [data-baseweb="popover"] li, [data-baseweb="popover"] li * { font-size: 1.14rem !important;
+  font-family: 'EB Garamond', Garamond, Georgia, serif !important; }
 .eko-row:last-child { border-bottom: none; }
-.eko-badge { flex: none; font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
-  padding: .18rem .5rem; border-radius: 999px; margin-top: .1rem; }
-.eko-allowed { background: rgba(159,191,154,.16); color: #BFDDB9; }
-.eko-held { background: rgba(244,162,89,.16); color: #F7C08A; }
-.eko-blocked { background: rgba(224,103,63,.2); color: #F4A58A; }
-.eko-declined, .eko-skipped { background: rgba(205,184,165,.14); color: var(--eko-muted); }
-.eko-row small { color: var(--eko-muted); }
+.eko-badge { flex: none; min-width: 5.6rem; text-align: center; font-size: .86rem; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; padding: .12rem .45rem; border-radius: 3px; margin-top: .15rem; }
+.eko-allowed { background: var(--eko-accent); color: #FFFFFF; border: 1px solid var(--eko-accent); }
+.eko-allowed:before { content: "✓ "; }
+.eko-held { background: var(--eko-card); color: var(--eko-deep); border: 1px solid var(--eko-accent); }
+.eko-held:before { content: "‖ "; }
+.eko-blocked { background: var(--eko-ink); color: var(--eko-paper); border: 1px solid var(--eko-ink); }
+.eko-blocked:before { content: "✕ "; }
+.eko-declined, .eko-skipped { background: var(--eko-tint-1); color: var(--eko-muted); border: 1px solid var(--eko-tint-2); }
+.eko-row small { color: var(--eko-muted); font-size: 1rem; }
 
-@keyframes eko-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes eko-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
-@keyframes eko-breathe { 0%,100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.12); opacity: .6; } }
+@keyframes eko-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
-/* phones */
 @media (max-width: 640px) {
   .block-container { padding: 1.2rem .8rem 3rem; }
-  .eko-hero { padding: 1.2rem 1.1rem; border-radius: 18px; }
-  .eko-hero h1 { font-size: 1.7rem; }
+  .eko-hero { padding: 1.2rem 1.1rem; }
+  .eko-hero h1 { font-size: 2.2rem; }
 }
 </style>
 """
@@ -165,4 +159,4 @@ def hero(title, text, chip="Synthetic data · nothing real is contacted"):
                 f'<h1>{title}</h1><p>{text}</p></div>', unsafe_allow_html=True)
 
 
-CHART_COLORS = ["#F4A259", "#8F7A68"]
+CHART_COLORS = ["#A8644C", "#CDB6A6"]
