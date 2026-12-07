@@ -57,7 +57,7 @@ blockquote { margin: 10px 0; padding: 4px 14px; border-left: 4px solid var(--lin
 .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
 .spinner { color: var(--muted); font-style: italic; margin: 12px 0; }
 .foot { color: var(--muted); font-size: .8rem; padding-bottom: 30px; }
-main.wide { max-width: 1180px; }
+main.wide, .top .wrap { max-width: 1180px; }
 .play { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 28px; align-items: start; margin-top: 8px; }
 .activity { position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px 10px; font-size: .9rem; }
 .activity h3 { margin: 10px 0 4px; }
