@@ -147,11 +147,16 @@ reason on their path, plus vague, Hinglish, two-reason, personal-number and "you
 | Check | Result |
 |---|---|
 | Games finished | 248/248 |
-| Fresh answers understood by keyword rules | 43/138 (31%); none wrongly coded; the rest got the keypad question |
+| Fresh answers understood by the wider keyword list (`LiveRulesClassifier`, added 7 Dec) | 138/138. **Optimistic:** these answers were visible when the list was written. Before that list: 43/138 (31%) |
+| Fresh answers that also picked up a second, wrong reason | 14/138 ("cheaper online shops" also read as home delivery; "the app took a big cut" also read as app confidence). The person sees it in the read-back and can say "No" |
 | Reason correct after the keypad fallback | 138/138 |
 | Fixable reason left without help | 0 |
 | Fix that targets no stated reason | 0 |
-| Personal numbers stored | 0 |
+| Personal numbers stored anywhere in memory (facts, handoff answers, episode log) | 0 |
+| Full typed answers kept after coding | 0 (the answer is dropped from the handoff record once coded; a short redacted quote stays as evidence) |
+
+`python scenarios/audit_interactive.py` prints these counts. A fairer test of the wider list is the
+30 interview notes it never saw: at least one right reason for 17 people instead of 9 (F1 0.64 instead of 0.42).
 
 ### Claude mode (offline test only)
 
@@ -169,7 +174,8 @@ well. It was not run against the real API, to avoid the cost of a key.**
 | The default persona (Mithu) never improved | Mithu was in the simulator's random "ignores advice" group | In interactive mode the player's choices stand |
 | Plans added fixes for reasons nobody gave | Audit: path defaults added even when a reason was known | Defaults only when no reason is known (ablation match rate rose from 82% to 91%; mean lifts fell slightly) |
 | The batch week-4 review became a no-op after that change | 0 swaps and 0 escalations in S1 | Fixed: when nothing else fits, it escalates to a field agent (10 in S1) |
-| Keyword rules miss most everyday wording and Hinglish | 31% of fresh answers understood; F1 0.42 on the test set | Claude mode; next: native-speaker keyword lists per language |
+| Keyword rules missed most everyday wording and Hinglish | 31% of fresh answers understood; F1 0.42 on the test set | Wider everyday-phrasing list for typed answers (F1 0.64 on unseen notes); Claude mode; next: native-speaker keyword lists per language. Still cannot follow negation ("I am not shy") or Hindi in Devanagari script, which goes to the keypad question |
+| Typed answers were kept word for word in the handoff record, including any phone number typed | Found in the pre-submission review (7 Dec): 22 of 248 audit games stored a phone number | Answers are now dropped once coded and numbers redacted in any other typed text; the audit checks all of memory |
 | Naive Bayes did not generalise | F1 0.32: it learns words, not meaning | Kept rules; documented in the learning note |
 | The re-adoption target looked reachable | Sweep shows 35% needs about 80% of fixable people to return | Labelled a stretch target |
 | Too many questions | 19 keypad questions for 24 treated people | Next: Claude mode (fewer fallbacks); one bundled weekly voice note for approvals |

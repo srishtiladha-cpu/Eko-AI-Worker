@@ -137,6 +137,23 @@ class Memory:
                         (json.dumps(response, ensure_ascii=False), _now(), hid))
         self.db.commit()
 
+    def scrub_handoff(self, hid, drop=("transcript",)):
+        """Privacy: once an answer has been read, keep no raw words. Fields in `drop` (the typed or
+        spoken answer) are removed; any other text has phone, account, Aadhaar-like and UPI strings redacted."""
+        r = self.db.execute("SELECT response FROM handoffs WHERE id=?", (hid,)).fetchone()
+        if not r or not r["response"]:
+            return
+        resp = json.loads(r["response"])
+        if not isinstance(resp, dict):
+            return
+        for k in list(resp):
+            if k in drop and resp[k]:
+                resp[k] = "[not kept: coded into reasons]"
+            elif isinstance(resp[k], str):
+                resp[k] = redact(resp[k])
+        self.db.execute("UPDATE handoffs SET response=? WHERE id=?", (json.dumps(resp, ensure_ascii=False), hid))
+        self.db.commit()
+
     def handoffs(self, status=None):
         q = "SELECT * FROM handoffs" + (" WHERE status=?" if status else "") + " ORDER BY created"
         return [dict(r) for r in self.db.execute(q, (status,) if status else ())]

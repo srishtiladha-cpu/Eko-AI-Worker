@@ -89,8 +89,10 @@ suggestions that still need Srishti's review. The answer phrasings in `data/gene
 ### How answers are read
 
 * **Keyword mode (free, offline):** keyword rules code the answer. If nothing is understood, the
-  worker asks one multiple-choice question (keypad on a real call). On 138 fresh, plainly worded
-  typed answers it understood 43 (31%); the rest got the multiple-choice question.
+  worker asks one multiple-choice question (keypad on a real call). Typed answers use a wider list of
+  everyday phrasings, including Hinglish in Latin letters: on 30 interview notes it never saw, it finds
+  at least one right reason for 17 people (F1 0.64). It cannot follow negation ("I am not shy"), and
+  Hindi typed in Devanagari script goes to the multiple-choice question.
 * **Claude mode (optional, own API key, interactive only):** Claude asks up to 4 questions that build
   on what the person said, then codes up to 3 reasons, each with a short quote as evidence. The worker
   accepts only reasons from the catalogue and always uses the catalogue's COM-B code.

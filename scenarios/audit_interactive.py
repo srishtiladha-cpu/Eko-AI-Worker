@@ -76,13 +76,20 @@ def play(args):
     if os.path.exists(ob):
         outbox = [json.loads(l) for l in open(ob) if eid in l]
     facts = [dict(r) for r in w.m.db.execute("SELECT * FROM facts WHERE entity=?", (eid,))]
-    pii_stored = any(find_pii(json.dumps(f)) for f in facts)
+    # Personal numbers anywhere in memory: facts, handoff answers and the episode log.
+    stored = [json.dumps(f) for f in facts] + [json.dumps(dict(r)) for r in w.m.db.execute(
+        "SELECT response FROM handoffs WHERE entity=?", (eid,))] + [json.dumps(dict(r)) for r in w.m.db.execute(
+        "SELECT detail FROM episodes WHERE entity=?", (eid,))]
+    pii_stored = any(find_pii(x) for x in stored)
+    # The full typed answer must not be kept in the handoff record (a short redacted quote in facts is allowed).
+    raw_kept = any(text[:40] in json.dumps(dict(r), ensure_ascii=False) for r in w.m.db.execute(
+        "SELECT response FROM handoffs WHERE entity=?", (eid,)))
     open_h = [h["id"] for h in w.m.handoffs(status="open")]
     return {"eid": eid, "label": label, "text": text, "intended": intended, "status": st["status"],
             "path": st["segments"][eid]["primary"], "heard": st.get("live", {}).get(eid, {}).get("heard"),
             "confirm_shown": confirm_shown, "asked_clarify": asked_clarify, "final_barriers": final,
             "plan_active": plan.get("active"), "note": plan.get("note"), "items": [(i["iv"], i["status"]) for i in items],
-            "approvals": approvals, "outbox": outbox, "pii_stored": pii_stored, "open_handoffs": open_h,
+            "approvals": approvals, "outbox": outbox, "pii_stored": pii_stored, "raw_answer_kept": raw_kept, "open_handoffs": open_h,
             "sex": st["profiles"][eid].get("gender", "")}
 
 if __name__ == "__main__":
@@ -103,3 +110,8 @@ if __name__ == "__main__":
         res = pool.map(play, jobs)
     json.dump(res, open(os.path.join(PROTO, "outputs", "audit_interactive.json"), "w"), indent=1)
     print(len(res), "games in", round(time.time() - t0), "s")
+    fresh = [r for r in res if r["label"] in NATURAL]
+    print(f"fresh answers understood: {sum(r['intended'] in (r['heard'] or []) for r in fresh)}/{len(fresh)}; "
+          f"with an extra, wrong reason: {sum(bool(set(r['heard'] or []) - {r['intended']}) for r in fresh)}; "
+          f"games finished: {sum(r['status'] == 'DONE' for r in res)}/{len(res)}; "
+          f"personal numbers stored: {sum(r['pii_stored'] for r in res)}; full answers kept in handoffs: {sum(r['raw_answer_kept'] for r in res)}")

@@ -107,6 +107,8 @@ def _apply(g, h, a):
             g.answer({"decision": "approve"}, "Approve")
         elif choice == "decline":
             g.answer({"decision": "decline", "reason": extra}, f"Decline: {extra}" if extra else "Decline")
+        elif choice == "edit" and not extra:
+            g.answer({"decision": "approve"}, "Approve")      # nothing typed: same as a plain OK
         elif choice == "edit":
             g.answer({"decision": "approve", "edited_text": extra}, f"Approve, but send this instead: {extra}")
         else:

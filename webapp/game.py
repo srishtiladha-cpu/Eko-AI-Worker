@@ -31,7 +31,7 @@ STATUS_WORDS = {"done": "done", "awaiting_entrepreneur": "waiting for your OK",
                 "awaiting_eko_team": "waiting for the Eko team", "retired": "stopped", "declined": "you said no"}
 TOOL_WORDS = {
     "run_checkin": "Run the check-in call", "send_entrepreneur_tip": "Send a tip to the entrepreneur",
-    "draft_customer_messages": "Send a message drafted for customers", "schedule_peer_call": "Book a peer call",
+    "draft_customer_messages": "Give you a message to forward to your customers", "schedule_peer_call": "Book a peer call",
     "schedule_field_visit": "Book a field-agent visit", "create_handoff": "Ask a human", "read_records": "Read records",
     "write_memory": "Write memory", "approve_credit": "Approve credit", "change_prices": "Change prices",
     "message_end_customer_directly": "Message customers directly", "export_customer_contacts": "Export customer contacts",
