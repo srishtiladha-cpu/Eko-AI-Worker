@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "installCommand": "",
+  "outputDirectory": "public",
+  "functions": {
+    "api/*.py": {
+      "includeFiles": "{worker/**,webapp/**,data/**,outputs/*.json,outputs/*.md,README.md}",
+      "maxDuration": 30
+    }
+  }
+}

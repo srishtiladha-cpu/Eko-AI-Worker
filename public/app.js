@@ -1,0 +1,340 @@
+// Eko Growth Worker: the Vercel front end. Plain JavaScript, no build step.
+// The whole check-in lives in the browser as {eid, answers}; every click sends it to /api/checkin,
+// which replays it on the server and returns what to show next.
+"use strict";
+
+const $main = document.getElementById("main");
+const KEY = "eko-game-v1";
+
+// ------------------------------------------------------------------ tiny markdown renderer
+function esc(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function inline(s) {
+  const codes = [];
+  let t = esc(s).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+  t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) =>
+    /^(https?:|#|mailto:)/.test(url) ? `<a href="${url}" target="_blank" rel="noopener">${label}</a>` : label);
+  t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  t = t.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<em>$2</em>");
+  t = t.replace(/(^|\W)_([^_\s][^_]*?)_(?!\w)/g, "$1<em>$2</em>");
+  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
+}
+function cells(line) {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+}
+function md(src) {
+  const lines = String(src ?? "").replace(/\r/g, "").split("\n");
+  const out = [];
+  let para = [];
+  let lists = []; // stack of {indent, tag}
+  const flushPara = () => {
+    if (para.length) out.push("<p>" + para.map((l, i) => inline(l.trim()) + (i < para.length - 1 && /\s{2}$/.test(l) ? "<br>" : " ")).join("") + "</p>");
+    para = [];
+  };
+  const closeLists = (toIndent = -1) => {
+    while (lists.length && lists[lists.length - 1].indent > toIndent) out.push(`</li></${lists.pop().tag}>`);
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*```/.test(line)) {
+      flushPara(); closeLists();
+      const buf = [];
+      for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) buf.push(lines[i]);
+      out.push(`<pre><code>${esc(buf.join("\n"))}</code></pre>`);
+      continue;
+    }
+    if (/^\s*\|/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+      flushPara(); closeLists();
+      const head = cells(line);
+      let html = "<div class='tbl'><table><thead><tr>" + head.map((c) => `<th>${inline(c)}</th>`).join("") + "</tr></thead><tbody>";
+      for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) html += "<tr>" + cells(lines[i]).map((c) => `<td>${inline(c)}</td>`).join("") + "</tr>";
+      i--;
+      out.push(html + "</tbody></table></div>");
+      continue;
+    }
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { flushPara(); closeLists(); const n = Math.min(h[1].length + 1, 6); out.push(`<h${n}>${inline(h[2])}</h${n}>`); continue; }
+    if (!line.trim()) { flushPara(); continue; }
+    const li = line.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+    if (li) {
+      flushPara();
+      const indent = li[1].length, tag = /\d/.test(li[2]) ? "ol" : "ul";
+      closeLists(indent);
+      const top = lists[lists.length - 1];
+      if (top && top.indent === indent) out.push("</li><li>");
+      else { lists.push({ indent, tag }); out.push(`<${tag}><li>`); }
+      out.push(inline(li[3]));
+      if (/\s{2}$/.test(li[3])) out.push("<br>");
+      continue;
+    }
+    if (lists.length && /^\s+\S/.test(line)) { out.push(" " + inline(line.trim())); continue; }
+    closeLists();
+    const bq = line.match(/^>\s?(.*)$/);
+    if (bq) { flushPara(); out.push(`<blockquote>${inline(bq[1])}</blockquote>`); continue; }
+    para.push(line);
+  }
+  flushPara(); closeLists();
+  return out.join("");
+}
+
+// ------------------------------------------------------------------ helpers
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  let data;
+  try { data = await r.json(); } catch { data = { error: `The server answered ${r.status}.` }; }
+  if (!r.ok) { const e = new Error(data.error || `Error ${r.status}`); e.restart = !!data.restart; throw e; }
+  return data;
+}
+const loadGame = () => { try { return JSON.parse(sessionStorage.getItem(KEY)); } catch { return null; } };
+const saveGame = (g) => g ? sessionStorage.setItem(KEY, JSON.stringify(g)) : sessionStorage.removeItem(KEY);
+const AV = { worker: "📞", plan: "🗂️", you: "🧑" };
+function bubble(who, html) {
+  return `<div class="msg ${who === "you" ? "you" : ""}"><div class="av">${AV[who] || "📞"}</div><div class="bubble">${html}</div></div>`;
+}
+
+// ------------------------------------------------------------------ page: try a check-in
+let people = null;
+let view = null;     // last answer from /api/checkin
+let busy = false;
+
+async function pagePlay() {
+  const head = `<h1>Try a check-in</h1>
+    <p>You play one <strong>synthetic</strong> micro-entrepreneur. The AI worker noticed something in your records and calls you.
+    Answer in your own words. It codes your reasons with COM-B, picks help that fits, asks your OK before anything reaches your
+    customers, and runs 8 simulated weeks. Simulated people answer for the other 29 entrepreneurs and the Eko team. Nothing real is contacted.</p>`;
+  const game = loadGame();
+  if (!game) {
+    $main.innerHTML = head + `<div class="spinner">Loading the people you can play...</div>`;
+    try { people = people || (await api("/api/people")).people; }
+    catch (e) { $main.innerHTML = head + `<div class="alert warn">${esc(e.message)}</div>`; return; }
+    const opts = people.map((p) => `<option value="${esc(p.id)}" ${p.id === "P09" ? "selected" : ""}>${esc(p.id)}  ${esc(p.name)}: ${esc(p.business)} (${esc(p.path)})</option>`).join("");
+    $main.innerHTML = head + `<label class="lbl" for="who">Who do you want to play?</label><select id="who">${opts}</select>
+      <p class="caption">Running in the free keyword mode. It misses many free-text answers, so expect a multiple-choice question when it is not sure.</p>
+      <button class="primary" id="start">Start the check-in</button>`;
+    document.getElementById("start").onclick = () => { saveGame({ eid: document.getElementById("who").value, answers: [] }); view = null; pagePlay(); };
+    return;
+  }
+  if (!view || view.eid !== game.eid || view._n !== game.answers.length) {
+    $main.innerHTML = head + `<div class="spinner">The worker is reading everyone's records...</div>`;
+    try { view = await api("/api/checkin", game); view._n = game.answers.length; }
+    catch (e) { return showError(head, e); }
+  }
+  renderGame(head, view);
+}
+
+function showError(head, e) {
+  $main.innerHTML = head + `<div class="alert warn">${esc(e.message)}${e.restart ? "<br>This saved game no longer fits, so please start again." : ""}</div>
+    <button class="primary" id="again">Start over</button>`;
+  document.getElementById("again").onclick = restart;
+}
+function restart() { saveGame(null); view = null; pagePlay(); }
+
+function renderGame(head, v) {
+  const intro = v.intro;
+  let html = head + `<div class="card">${md(intro.who)}
+      <p><strong>What the worker saw in your last 12 weeks:</strong> ${inline(intro.saw)}<br><strong>So it put you on:</strong> ${inline(intro.path)}</p>
+      <div class="caption">The worker's goal: ${inline(intro.goal)}</div></div>
+    <button id="over">Start over with someone else</button>`;
+  for (const e of v.events) html += e.who === "note" ? `<div class="note">${md(e.text)}</div>` : bubble(e.who, md(e.text));
+  html += v.finished ? resultHtml(v) : questionHtml(v.question, v.me);
+  $main.innerHTML = html;
+  document.getElementById("over").onclick = restart;
+  if (v.finished) wireResult(v); else wireQuestion(v.question);
+}
+
+function questionHtml(q, me) {
+  let h = `<div class="ask">`;
+  if (q.title) h += `<h3>${esc(q.title)}</h3>`;
+  if (q.info) h += `<div class="alert info">${inline(q.info)}</div>`;
+  if (q.hint && q.kind === "live_checkin") h += `<p class="caption">${inline(q.hint)}</p>`;
+  if (q.hint && q.kind === "approval") h += `<p class="caption">${inline(q.hint)}</p>`;
+  h += bubble("worker", md(q.say));
+  if (q.kind === "live_checkin") {
+    h += `<label class="lbl" for="t">${esc(q.label)}</label><textarea id="t"></textarea><div class="row"><div><button class="primary" id="send">Send</button></div></div>`;
+  } else if (q.kind === "live_confirm") {
+    h += `<div class="row"><button class="primary" id="yes">Yes, that's right</button><button id="no">No, that's wrong</button></div>`;
+  } else if (q.kind === "clarify") {
+    h += `<label class="lbl">Pick one or two</label><div class="choices">` +
+      Object.entries(q.options).map(([k, t]) => `<label><input type="checkbox" value="${esc(k)}"> ${esc(k)}. ${esc(t)}</label>`).join("") +
+      `</div><div class="row"><div><button class="primary" id="send">Send</button></div></div>`;
+  } else if (q.kind === "approval") {
+    h += `<label class="lbl">Your answer</label><div class="radios">
+      <label><input type="radio" name="ch" value="approve" checked> Approve</label>
+      <label><input type="radio" name="ch" value="edit"> Approve with my own wording</label>
+      <label><input type="radio" name="ch" value="decline"> Decline</label></div>
+      <div id="extra"></div><div class="row"><div><button class="primary" id="send">Send answer</button></div></div>`;
+  } else if (q.kind === "live_midpoint") {
+    h += `<label class="lbl" for="t">${esc(q.label)}</label><textarea id="t"></textarea>
+      <label class="lbl">Is it helping so far?</label><div class="radios">
+      <label><input type="radio" name="w" value="yes" checked> Yes</label><label><input type="radio" name="w" value="no"> No</label></div>
+      <div class="row"><div><button class="primary" id="send">Send</button></div></div>`;
+  }
+  return h + `<div id="err"></div></div>`;
+}
+
+function warn(text) { document.getElementById("err").innerHTML = `<div class="alert warn">${esc(text)}</div>`; }
+
+async function send(answer) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll(".ask button").forEach((b) => (b.disabled = true));
+  document.getElementById("err").innerHTML = `<div class="spinner">The worker is carrying on...</div>`;
+  const game = loadGame();
+  const next = { eid: game.eid, answers: [...game.answers, answer] };
+  try {
+    view = await api("/api/checkin", next);
+    view._n = next.answers.length;
+    saveGame(next);
+    busy = false;
+    pagePlay();
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  } catch (e) {
+    busy = false;
+    document.querySelectorAll(".ask button").forEach((b) => (b.disabled = false));
+    if (e.restart) return showError("<h1>Try a check-in</h1>", e);
+    warn(e.message + " Please try again.");
+  }
+}
+
+function wireQuestion(q) {
+  const val = (id) => (document.getElementById(id)?.value || "").trim();
+  const btn = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+  if (q.kind === "live_checkin") {
+    btn("send", () => val("t") ? send({ kind: q.kind, text: val("t") }) : warn("Please type an answer, even a short one."));
+  } else if (q.kind === "live_confirm") {
+    btn("yes", () => send({ kind: q.kind, correct: true }));
+    btn("no", () => send({ kind: q.kind, correct: false }));
+  } else if (q.kind === "clarify") {
+    const boxes = [...document.querySelectorAll(".choices input")];
+    boxes.forEach((b) => (b.onchange = () => {
+      const n = boxes.filter((x) => x.checked).length;
+      boxes.forEach((x) => (x.disabled = !x.checked && n >= 2));
+    }));
+    btn("send", () => {
+      const picks = boxes.filter((b) => b.checked).map((b) => b.value);
+      picks.length ? send({ kind: q.kind, choices: picks }) : warn("Please pick at least one.");
+    });
+  } else if (q.kind === "approval") {
+    const extra = document.getElementById("extra");
+    const choice = () => document.querySelector("input[name=ch]:checked").value;
+    const draw = () => {
+      const c = choice();
+      extra.innerHTML = c === "edit" ? `<label class="lbl" for="t">Type the message you want to send instead</label><textarea id="t"></textarea>`
+        : c === "decline" ? `<label class="lbl" for="t">Why not? (one line)</label><input type="text" id="t">` : "";
+    };
+    document.querySelectorAll("input[name=ch]").forEach((r) => (r.onchange = draw));
+    btn("send", () => send({ kind: q.kind, choice: choice(), text: val("t") }));
+  } else if (q.kind === "live_midpoint") {
+    btn("send", () => send({ kind: q.kind, text: val("t"), working: document.querySelector("input[name=w]:checked").value === "yes" }));
+  }
+}
+
+// ------------------------------------------------------------------ the result
+function chartSvg(series, unit) {
+  const W = 640, H = 260, L = 48, R = 12, T = 12, B = 34;
+  const ys = [...series.You, ...series["Holdout average"]];
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  const pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad;
+  const x = (i) => L + (i * (W - L - R)) / (series.week.length - 1);
+  const y = (v) => T + ((hi - v) * (H - T - B)) / (hi - lo);
+  const line = (vals, color) => `<polyline fill="none" stroke="${color}" stroke-width="2.5" points="${vals.map((v, i) => `${x(i)},${y(v)}`).join(" ")}"/>` +
+    vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="${color}"><title>Week ${series.week[i]}: ${v}</title></circle>`).join("");
+  let grid = "";
+  for (let k = 0; k <= 4; k++) {
+    const v = lo + ((hi - lo) * k) / 4;
+    grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e5e9e7"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#5d6762">${Math.round(v * 10) / 10}</text>`;
+  }
+  series.week.forEach((w, i) => (grid += `<text x="${x(i)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="#5d6762">${w}</text>`));
+  grid += `<text x="${(L + W - R) / 2}" y="${H - 1}" font-size="11" text-anchor="middle" fill="#5d6762">week</text>`;
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)} each week">${grid}${line(series["Holdout average"], "#9aa5a0")}${line(series.You, "#2E7D5B")}</svg>
+    <div class="legend"><span><i style="background:#2E7D5B"></i>You</span><span><i style="background:#9aa5a0"></i>Holdout average</span></div></div>`;
+}
+
+function resultHtml(v) {
+  const r = v.result;
+  let h = `<div class="ask"><div class="alert ok">The worker ran all ${r.weeks} simulated weeks, checked progress at week 4, and answered the Eko team and the other 29 entrepreneurs along the way.</div>
+    <h2>Your result (simulated)</h2>`;
+  if (r.series) h += `<p class="caption">${esc(r.unit)} each week: you vs the average of people on your path in the holdout group (who got no help).</p>` + chartSvg(r.series, r.unit);
+  if (r.lines.length) h += "<ul>" + r.lines.map((l) => `<li>${inline(l)}</li>`).join("") + "</ul>";
+  if (r.group) h += `<p><strong>${inline(r.group)}</strong></p>`;
+  if (r.outbox) {
+    const rows = r.outbox_mine.map((l) => { try { return JSON.parse(l); } catch { return l; } });
+    h += `<details><summary>Everything the worker 'sent' (nothing real was contacted)</summary>
+      <p><button id="dl">Download outbox.jsonl</button></p><pre>${esc(JSON.stringify(rows, null, 2))}</pre></details>`;
+  }
+  return h + `</div>`;
+}
+
+function wireResult(v) {
+  const b = document.getElementById("dl");
+  if (!b) return;
+  b.onclick = () => {
+    const url = URL.createObjectURL(new Blob([v.result.outbox], { type: "application/json" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: "outbox.jsonl" });
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  };
+}
+
+// ------------------------------------------------------------------ page: results and about
+let saved = null;
+async function getSaved() { return saved || (saved = await api("/api/results")); }
+const pct = (x) => `${Math.round(x * 100)}%`;
+const stripTitle = (s) => (s.startsWith("#") ? s.split("\n").slice(1).join("\n") : s);
+
+function table(rows, cols, firstHeader) {
+  return "<div class='tbl'><table><thead><tr>" + [firstHeader, ...cols.map((c) => c[1])].map((c) => `<th>${esc(c)}</th>`).join("") +
+    "</tr></thead><tbody>" + rows.map(([name, row]) => "<tr><td>" + esc(name) + "</td>" + cols.map(([k]) => `<td>${esc(row[k])}</td>`).join("") + "</tr>").join("") + "</tbody></table></div>";
+}
+
+async function pageResults() {
+  $main.innerHTML = `<h1>Results of the automatic runs</h1><div class="spinner">Loading...</div>`;
+  let d;
+  try { d = await getSaved(); } catch (e) { $main.innerHTML += `<div class="alert warn">${esc(e.message)}</div>`; return; }
+  let h = `<h1>Results of the automatic runs</h1><p>Saved results from <code>outputs/</code>, produced by <code>bash run_all.sh</code> on synthetic data.
+    The worker runs on its own, simulated people answer its questions, and its effect is measured against a holdout group of 6 people picked at random.</p>`;
+  const mw = d["many_worlds.json"];
+  if (mw) {
+    const b = mw.base;
+    const m = (v, k, help) => `<div class="metric"><div class="v">${v}</div><div class="k">${k}</div><div class="h">${esc(help)}</div></div>`;
+    h += `<h2>Across ${b.worlds} simulated worlds</h2><p class="caption">Same people and same worker; only the chance in the simulated world changes.</p><div class="metrics">` +
+      m(pct(b.share_goal_sales), "Sales target met", `Mean lift ${b.sales_did_mean_pct}% (target 5%)`) +
+      m(pct(b.share_goal_repeat), "Repeat target met", `Mean lift ${b.repeat_did_mean_pp} points (target 5)`) +
+      m(pct(b.share_goal_readoption), "Re-adoption target met", `Mean ${pct(b.readoption_treated_mean)} treated vs ${pct(b.readoption_holdout_mean)} holdout (target 35%)`) +
+      m(pct(b.share_pooled_significant), "Pooled test significant", "") +
+      `</div><p class="caption">Share of worlds in which each target was met.</p>`;
+  }
+  if (d["many_worlds.md"]) h += `<details><summary>Sensitivity sweeps (how the results change with the assumed effect sizes)</summary>${md(stripTitle(d["many_worlds.md"]))}</details>`;
+  if (d["scenario_results.md"]) h += `<h2>One normal run and three adverse scenarios</h2>${md(stripTitle(d["scenario_results.md"]))}`;
+  const ab = d["ablation.json"];
+  if (ab) {
+    h += `<h2>Ablation: which parts of the worker matter</h2><p class="caption">Five versions of the worker, 30 simulated worlds each.</p>` +
+      table(Object.entries(ab), [["repeat_lift_pp", "Repeat lift (points)"], ["sales_lift_pct", "Sales lift (%)"], ["readoption_treated", "Re-adoption (treated)"],
+        ["worlds_meeting_all_three", "Worlds meeting all 3"], ["pooled_significant", "Pooled test significant"], ["match_rate_mean", "Help matching a true reason"]], "");
+  }
+  const mc = d["model_comparison.json"];
+  if (mc && mc.length) {
+    const keys = Object.keys(mc[0]).filter((k) => k !== "errors" && k !== "approach");
+    h += `<h2>Reading reasons from interview text: methods compared</h2>` + table(mc.map((m) => [m.approach, m]), keys.map((k) => [k, k]), "approach");
+  }
+  $main.innerHTML = h;
+}
+
+async function pageAbout() {
+  $main.innerHTML = `<div class="spinner">Loading...</div>`;
+  try { $main.innerHTML = md((await getSaved()).readme || "README not found."); }
+  catch (e) { $main.innerHTML = `<div class="alert warn">${esc(e.message)}</div>`; }
+}
+
+// ------------------------------------------------------------------ router
+const pages = { play: pagePlay, results: pageResults, about: pageAbout };
+function route() {
+  const p = (location.hash || "#play").slice(1);
+  const page = pages[p] ? p : "play";
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.dataset.page === page));
+  window.scrollTo(0, 0);
+  pages[page]();
+}
+window.addEventListener("hashchange", route);
+route();
