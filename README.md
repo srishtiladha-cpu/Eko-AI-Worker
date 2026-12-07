@@ -87,9 +87,16 @@ the 8-week result. Simulated people answer for everyone else. What you say and c
 truth for your person in the simulated world.
 
 Works the same in Windows PowerShell: open the folder, then `python play.py P09`. Press Ctrl+C to stop.
-The free keyword rules miss many free-text answers (F1 0.42), so expect the keypad fallback often.
-Free keyword mode, measured on 138 fresh typed answers: it understood 43 (31%); the rest got the
-multiple-choice question. That makes the conversation feel scripted, hence Claude mode:
+Typed answers are read with a wider list of everyday phrasings, including Hinglish
+(`LiveRulesClassifier` in `worker/classifiers.py`, added 7 Dec). The batch runs keep the original
+keyword rules, so their saved results are unchanged. On the 30 interview notes it had never seen, the
+wider list finds at least one right reason for 17 people instead of 9 (F1 0.64 instead of 0.42).
+On short typed answers written for testing (`scenarios/typed_answers.py`) it understands most of them,
+but the same person wrote both the test answers and the word list, so treat that as optimistic. It is
+still keyword matching: unusual wording and negation ("I am not shy") can fool it. When it understands
+nothing, the multiple-choice question lists the path's reasons plus common ones (falling demand,
+shyness or forgetting to follow up, family time, money, apps), and 0 for "none of these".
+For a real conversation, use Claude mode:
 
 ```bash
 pip install anthropic

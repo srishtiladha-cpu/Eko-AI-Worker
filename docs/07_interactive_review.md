@@ -65,3 +65,27 @@ later and the API rejects a request, the game says so and continues in keyword m
 | 6 Inference and data | Rules vs naive Bayes vs hybrid measured | An LLM in the loop with structured output; cost printed per game |
 | 7 Coordination and humans | Approvals, clarifying question, Eko hand-offs, week-4 follow-up | Week-4 decision made in conversation with the person |
 | Demo video | Shows the full loop | Shows the agent adapting to what you type |
+
+## 5. Update, 7 Dec 2026: wider reading of typed answers, and the activity panel
+
+Found when Srishti played the web demo as Sabitri: "my customers dropped, so I don't need a loan now"
+and "I forgot to call my regulars back, and I feel shy to message them" were both understood as
+nothing, and the multiple-choice list had no option for either.
+
+| Change | Before | After |
+|---|---|---|
+| Typed answers read with a wider phrase list (`LiveRulesClassifier`); batch runs keep the original rules | 30 interview notes never seen: at least one right reason for 9, F1 0.42 | 17 of 30, F1 0.64 |
+| Same, on 67 short typed answers written for this test (English, short, Hinglish) | 15 of 67 right (22%) | 67 of 67. Optimistic: the same person wrote the answers and the word list |
+| Same, on the older audit answers (`audit_interactive.py`, 204 games) | 65 of 204 understood (32%) | 204 of 204. Also optimistic: those answers were visible when the list was written |
+| Multiple-choice list in the interactive mode: path options + common reasons, up to 9, and 0 = none of these | Right reason on the list for 20 to 32 of 67 answers, by path | 36 to 39 of 67, and "none of these" always lets the person go on |
+| Saved batch results (`scenario_results`, `many_worlds`, `ablation`) | | Unchanged, byte for byte |
+
+Limits: still keyword matching. It cannot follow negation ("I am not shy", "network is fine"),
+misses unusual wording, and may add a second, wrong reason. Claude mode remains the real fix for
+free text.
+
+The web app now shows a **Worker activity** panel beside the conversation: the plan, every permission
+check (allowed, held for approval, blocked, declined), approval requests and answers, the actions
+carried out (written to the outbox, nothing really sent), and hand-offs to the Eko team (answered by
+simulated people). Permission checks are logged only in the interactive mode (`trace` option), so the
+batch runs are unchanged.

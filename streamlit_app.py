@@ -22,7 +22,7 @@ from webapp.game import Game, playable
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "outputs")
 
-st.set_page_config(page_title="Eko Growth Worker", page_icon="🌱", layout="centered")
+st.set_page_config(page_title="Eko Growth Worker", page_icon="🌱", layout="wide")
 
 
 # ---------------------------------------------------------------- Claude mode (owner's key only)
@@ -251,6 +251,62 @@ def show_result(g):
             st.json(mine[:50] if mine else rows[:50], expanded=False)
 
 
+OUTCOME_ICON = {"allowed": "✅", "held": "⏸️", "blocked": "⛔", "declined": "✋", "skipped": "↩️"}
+
+
+def show_activity(g):
+    """The worker's side of the game, read from its memory after every step. All simulated."""
+    a = g.activity()
+    st.markdown("### Worker activity")
+    st.caption(f"Simulated week {a['week']} of 8. Nothing real is sent: every 'sent' action is written to a "
+               "local outbox file, and the Eko team's answers come from simulated people.")
+
+    with st.expander(f"Plan ({len(a['plan'])})", expanded=True):
+        if a["plan_note"]:
+            st.caption(f"Note: {a['plan_note']}")
+        if not a["plan"]:
+            st.caption("No plan yet: the worker first needs to know why.")
+        for it in a["plan"]:
+            st.markdown(f"- {it['label']}  \n  *{it['status']}{', by ' + it['channel'].replace('_', ' ') if it['channel'] else ''}*")
+
+    with st.expander(f"Permission checks ({len(a['checks'])})", expanded=True):
+        st.caption("Every action goes through the permission guard first. Low-risk tools run on their own, "
+                   "anything that reaches customers needs your OK, and forbidden tools (credit, prices, "
+                   "rewards, exporting contacts) are always blocked.")
+        if not a["checks"]:
+            st.caption("None yet.")
+        for c in a["checks"]:
+            st.markdown(f"{OUTCOME_ICON.get(c['outcome'], '•')} **{c['outcome'].capitalize()}**: {c['tool']}  \n"
+                        f"<small>{c['reason']} · permission level {c['tier'].replace('_', ' ').lower()}</small>",
+                        unsafe_allow_html=True)
+
+    with st.expander(f"Approval requests ({len(a['approvals'])})", expanded=True):
+        if not a["approvals"]:
+            st.caption("None yet.")
+        for x in a["approvals"]:
+            ans = x["answer"] if x["status"] == "answered" else "waiting for an answer"
+            st.markdown(f"- {x['question']}  \n  *asked: {x['who']} · answer: {ans}*")
+
+    with st.expander(f"Actions carried out, simulated ({len(a['sent'])})", expanded=True):
+        if not a["sent"]:
+            st.caption("None yet.")
+        for x in a["sent"]:
+            st.markdown(f"- **{x['what']}**  \n  *{x['tool']} · by {x['channel'].replace('_', ' ')} (written to the outbox)*")
+            if x["text"]:
+                st.caption(f"Message: {x['text']}")
+            if x["customer_draft"]:
+                st.caption(f"Draft for customers: {x['customer_draft']}")
+
+    with st.expander(f"Handoffs to the Eko team ({len(a['eko'])})", expanded=bool(a["eko"])):
+        st.caption("Questions the worker passed to a person at Eko instead of acting itself. "
+                   "Answers are simulated.")
+        if not a["eko"]:
+            st.caption("None yet.")
+        for x in a["eko"]:
+            ans = x["answer"] if x["status"] == "answered" else "waiting"
+            st.markdown(f"- {x['question']}  \n  *{x['kind'].replace('_', ' ')} · {ans}*")
+
+
 def page_play():
     st.title("Try a check-in")
     st.markdown("You play one **synthetic** micro-entrepreneur. The AI worker noticed something in your records "
@@ -293,16 +349,21 @@ def page_play():
         del st.session_state["game"]
         st.rerun()
 
-    show_events(g)
-    if g.finished:
-        show_result(g)
-    else:
-        h = g.current()
-        if h is None:
-            with st.spinner("The worker is carrying on..."):
-                g.advance()
-            st.rerun()
-        ask_you(g, h)
+    left, right = st.columns([3, 2], gap="large")
+    with right:
+        with st.container(border=True):
+            show_activity(g)
+    with left:
+        show_events(g)
+        if g.finished:
+            show_result(g)
+        else:
+            h = g.current()
+            if h is None:
+                with st.spinner("The worker is carrying on..."):
+                    g.advance()
+                st.rerun()
+            ask_you(g, h)
 
 
 # ---------------------------------------------------------------- page: results
