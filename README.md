@@ -1,5 +1,7 @@
 # Eko Growth Worker: an Autonomous AI Worker prototype (version 2, 6 Dec 2026)
 
+**Try it live:** [https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/](https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/) · backup: [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/)
+
 A small, reproducible prototype of an AI Worker that owns one business Goal for 30 **synthetic**
 micro-entrepreneurs. It sorts each person into one of three check-in paths from their data, asks
 them (by voice) why things changed, codes each reason with COM-B, picks behavioural interventions
@@ -36,7 +38,10 @@ and barriers outside the person's control go to the Eko team instead of being nu
 
 ## Try it in your browser
 
-**Live demo:** _link to be added after deployment_ (a web version of the same prototype, hosted free on Streamlit Community Cloud).
+**Live demo:** [https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/](https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/) (Streamlit Community Cloud, the main link).  
+**Backup:** [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/) (Vercel, same pages, keyword mode only).
+
+The Streamlit app goes to sleep after some hours without visitors. If it shows a "wake up" button, click it and wait up to a minute, or use the Vercel backup, which does not sleep.
 
 - **Try a check-in:** pick a synthetic entrepreneur and answer the worker's questions in your own words, as in `play.py`.
 - **Results:** the saved results of the automatic runs below (scenarios, 200 simulated worlds, ablation, model comparison).
