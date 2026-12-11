@@ -1,4 +1,4 @@
-# Eko Growth Worker: an Autonomous AI Worker prototype (version 2, 6 Dec 2026)
+# Eko Growth Worker: an Autonomous AI Worker prototype (version 2, 6 Dec 2026; updated 11 Dec 2026)
 
 **Try it live:** [https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/](https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/) · backup: [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/)
 
@@ -20,6 +20,24 @@ opportunity, M-Re reflective motivation, M-Au automatic motivation. IVR: interac
 (the change in the treated group minus the change in the holdout group). ITT: intention to treat
 (everyone assigned is counted, including people who never answered). PII: personally identifying
 information. SHG: self-help group.
+
+## New on 11 Dec 2026: personal fixes, a language-model reader, re-planning
+
+Plain-language write-up, with what the numbers do and do not show: [`docs/08_personalisation_llm_replanning.md`](docs/08_personalisation_llm_replanning.md).
+
+1. **Fixes that suit the person.** Each fix says who it is for (home, market stall, shop; made to order; needs a
+   phone), and the worker checks the person's profile first. A home tailor no longer gets "I will be at the Tuesday
+   market"; she gets WhatsApp pre-orders, or a paper order book and a fixed fitting day if she has no phone in the day.
+2. **A language-model layer** (`worker/llm_tasks.py`) reads reasons from what people say and diagnoses why a plan
+   is behind. It runs on an **offline stand-in** by default (no key, no cost; `worker/mock_llm.py`), and switches to
+   Claude Haiku 5.5 or gpt-4.1-mini with one setting. The rules check everything it returns, and the keyword rules
+   take over if it fails. Side by side on text the rules never saw, the stand-in scores F1 0.72 to 0.77 against 0.42
+   to 0.66 for keywords (`outputs/classifier_comparison.md`). The stand-in is not a real model, so these are not
+   Claude's or GPT's numbers; run `python scenarios/compare_classifiers.py --llm claude` with a key for those.
+3. **Re-planning.** Progress reviews at weeks 2, 4 and 6 compare each person with where they should be by now.
+   Behind twice in a row: the worker asks how it is going, diagnoses why, changes the plan within the rules, and
+   logs one sentence ("Week 4: behind on goal ... Changed plan from X to Y because Z"). Demo:
+   `python scenarios/replan_demo.py` (a home tailor whose orders stall; `outputs/replan_demo.md`).
 
 ## The Goal the worker owns
 
@@ -69,7 +87,7 @@ Streamlit files and `requirements.txt` out of the Vercel build, so neither versi
 
 ```bash
 cd eko-ai-worker
-bash run_all.sh                      # everything below, about 90 seconds
+bash run_all.sh                      # everything below, about 2 minutes
 ```
 
 or step by step:
@@ -78,6 +96,9 @@ or step by step:
 python data/generate.py              # 1. synthetic data from data/personas.csv (deterministic)
 python scenarios/run_scenarios.py    # 2. one normal run + 3 adverse scenarios, scored
 python scenarios/compare_models.py   # 3. ways of reading the reasons from interview text, compared
+python scenarios/compare_classifiers.py  # 3b. keyword rules vs naive Bayes vs the language-model layer, 4 text sets
+python scenarios/replan_demo.py      # 3c. a home tailor's orders stall and the worker changes its plan
+python scenarios/test_new_features.py  # 3d. quick checks for the 11 Dec additions (no network)
 python scenarios/many_worlds.py      # 4. 200 simulated worlds + sensitivity sweeps (add --quick for a short run)
 python scenarios/ablation.py         # 5. 5 worker variants x 30 simulated worlds
 python play.py P09                   # 6. interactive: you play Mithu and type the answers
@@ -161,37 +182,47 @@ Interview text is redacted (phone and account numbers removed) before it is sent
 | `worker/tools.py` | Permission guard (default deny), retries, channel fallback (WhatsApp voice note or IVR, then SMS, then field-agent queue), simulated crash |
 | `worker/privacy.py` | PII redaction before anything is stored or sent to a model |
 | `worker/llm.py` | Optional Claude mode for `play.py`: conversation, coding, plan wording, week-4 follow-up. The rules in `agent.py` check everything it returns |
-| `worker/classifiers.py` | Barrier extraction: keyword rules, naive Bayes, hybrid, LLM (optional) |
+| `worker/classifiers.py` | Barrier extraction: keyword rules, naive Bayes, hybrid, LLM (optional), and `ModelClassifier` / `FallbackClassifier` (language-model layer first, keywords as fallback) |
+| `worker/llm_tasks.py` | The language-model layer: one interface, back ends `mock` (offline stand-in, default), `claude` (Haiku 5.5), `openai` (gpt-4.1-mini); fixed answer formats; the rules' checks on every answer |
+| `worker/mock_llm.py` | The offline stand-in: reads ideas per sentence, handles negation, diagnoses why a plan is behind. Not a real model |
+| `worker/personalize.py` | Who the person is (workplace, made to order, phone) from their records, and whether a fix suits them |
 | `worker/simulate.py` | The simulated world. Holds the hidden ground truth the worker never sees. Effect sizes are in `config.EFFECTS` |
 | `worker/humans.py` | Simulated entrepreneur and Eko-team responses for reproducible scenarios |
 | `scenarios/` | Scenario runner, model comparison, 200 simulated worlds with sensitivity sweeps, ablation |
 | `data/personas.csv` | The 30-person mix (15 women, 15 men), exported from the persona spreadsheet |
 | `play.py` | Interactive mode: you play one entrepreneur and type the answers |
 | `streamlit_app.py`, `webapp/game.py` | Web version: the same interactive game and the saved results as a web page |
-| `docs/` | 01 design, 02 architecture, 03 evaluation report, 06 demo video script (version 2, 7 Dec); 07 interactive-mode review. 04 learning note and 05 contribution note are Srishti's to write |
+| `docs/` | 01 design, 02 architecture, 03 evaluation report, 06 demo video script (version 2, 7 Dec); 07 interactive-mode review; 08 personal fixes, language-model layer and re-planning (11 Dec). 04 learning note and 05 contribution note are Srishti's to write |
 
-## Headline results (from `outputs/`, 6 Dec 2026)
+## Headline results (from `outputs/`, rerun 11 Dec 2026)
 
 **One simulated run (S1):** every person was put on the right path; the top reason and its COM-B
-code were right for 77% and 80% of people; 91% of interventions matched a real reason. Path 1
+code were right for 80% and 83% of people (6 Dec: 77% and 80%); 92% of interventions matched a real reason.
+The worker asked 11 keypad questions (6 Dec: 19) and 17 progress questions, and changed 1 plan. Path 1
 repeat rate rose **3.0 points** vs holdout (target 5, not met). Path 2 sales rose **4.6%** (target 5%,
 just missed). Path 3: **25%** re-adopted vs 0% in the holdout (target 35%, not met). Pooled test: 6
 of 24 treated vs 0 of 6 holdout met their target, p = 0.23 (not significant). 0 duplicate actions,
 0 forbidden actions, 0 PII stored. P15's reasoned exit was respected.
 
-**Across 200 simulated worlds** (same people, different chance): sales target met in **77%** of
-worlds, repeat target in **18%**, re-adoption target in **12%**, pooled test significant in **7%**.
+**Across 200 simulated worlds** (same people, different chance; rerun 11 Dec with the new worker): sales target
+met in **78%** of worlds, repeat target in **18%**, re-adoption target in **16%**, pooled test significant in **8%**
+(6 Dec: 77%, 18%, 12%, 7%).
 
 **Warning on the 35% re-adoption target.** It is reached on average only if about 80% or more of the
 people whose reason can be fixed come back (at 80%: mean 34%, met in 54% of worlds; at 90%: mean
 38%, met in 64%). At the assumed 40%, the mean is 18%. Treat 35% as a stretch target.
 
-**Ablation (30 worlds each):** a worker that only sorts people into paths gets +1.8 points / +5.0% /
-14% re-adoption; the full worker gets +4.3 points / +6.5% / 19%. Turning off the week-4 review
-changes nothing in these batch worlds (in interactive mode the week-4 follow-up does change plans).
+**Ablation (30 worlds each, rerun 11 Dec):** a worker that only sorts people into paths gets +2.3 points / +4.7% /
+16% re-adoption; the full worker gets +4.3 points / +6.5% / 19%. Without the profile check: +4.0 points. Turning
+off the progress reviews changes nothing in the normal simulated world (4.32 vs 4.33 points), because the keypad
+question at the start already fixes most wrong reasons. In a harder world where people who share a phone or have a
+keypad phone cannot use phone-based help (an assumption), reviews recover part of the loss: +2.9 points with
+reviews, +2.5 without.
 
 **Reading reasons from text:** keyword rules F1 0.42, naive Bayes 0.32, the two combined 0.48
-(F1 balances catching real reasons against false alarms; 1.0 is perfect).
+(F1 balances catching real reasons against false alarms; 1.0 is perfect). Since 11 Dec the worker reads through
+the language-model layer: the offline stand-in scores 0.72 on the same notes (0.73 with keyword fallback). See the
+caution above: that is a stand-in, not a measured language model.
 
 **What the numbers depend on.** All effect sizes in `worker/config.py` (`EFFECTS`) are assumptions,
 not measurements: +6 repeat points, +11% sales and a 40% re-adoption chance when the fix matches a

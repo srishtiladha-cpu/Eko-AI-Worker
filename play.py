@@ -305,7 +305,7 @@ def main():
 
     ms = w.state.get("measure", {})
     print()
-    say(f"The worker ran all {ms.get('week', 0)} simulated weeks, checked progress at week {C.GOAL['review_week']}, "
+    say(f"The worker ran all {ms.get('week', 0)} simulated weeks, checked progress at weeks 2, 4 and 6, "
         "and answered the Eko team and the other 29 entrepreneurs along the way.")
     print("\n" + "#" * 92)
     say("RESULT for you (simulated):")
@@ -324,11 +324,11 @@ def main():
     for a in w.state["measure"]["adaptations"]:
         if a["eid"] == eid:
             lab = lambda iv: C.INTERVENTIONS[iv]["label"] if iv in C.INTERVENTIONS else iv
-            say(f"At week 4 the worker changed your plan: it added '{lab(a['added'])}'"
-                + (f" and stopped '{lab(a['dropped'])}'." if a["dropped"] else "."))
+            say(a.get("sentence") or (f"At week {a.get('week', 4)} the worker changed your plan: it added '{lab(a['added'])}'"
+                + (f" and stopped '{lab(a['dropped'])}'." if a["dropped"] else ".")))
     mp = w.state.get("midpoint_done", {}).get(eid)
     if mp and mp.get("escalated"):
-        say("At week 4 you said it was not working and nothing else on file fitted, so the worker asked an Eko "
+        say(("At week 4 your numbers were behind for the second review in a row" if mp.get("working") is not False else "At week 4 you said it was not working") + " and nothing else on file fitted, so the worker asked an Eko "
             "field agent to visit you instead of guessing.")
     elif mp and not mp.get("added"):
         say("At week 4 the worker kept your plan as it was, based on what you told it.")

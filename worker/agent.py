@@ -16,9 +16,11 @@ Specialised sub-agents are plain functions with one job each (kept simple on pur
 import csv, json, math, os, random, re, statistics
 
 from . import config as C
-from .classifiers import LiveRulesClassifier, RulesClassifier
+from .classifiers import FallbackClassifier, LiveRulesClassifier, ModelClassifier, RulesClassifier
+from .llm_tasks import make_llm, validate_barriers, validate_diagnosis
 from .memory import Memory
 from .messages import render
+from .personalize import fits, profile_tags
 from .privacy import find_pii, redact
 from .simulate import World
 from .tools import Tools
@@ -83,9 +85,16 @@ class Worker:
         self.state = self.m.load_checkpoint(run_id) or {
             "run_id": run_id, "status": "NEW", "completed_steps": [], "goal": C.GOAL,
             "items": {}, "on_hold": {}, "insights": [], "resumes": 0}
-        # Rules chosen over NB / hybrid / LLM for the default run: highest precision, free, local.
-        # See scenarios/compare_models.py and docs/evaluation_report.md.
-        self.clf = RulesClassifier()
+        # The language-model layer (added 11 Dec 2026): reads reasons from text and diagnoses why a plan is
+        # behind. Default back end: the offline stand-in (worker/mock_llm.py), no key needed. Options:
+        # {"lm_provider": "claude"|"openai"} for a real model, {"classifier": "rules"} for the old keyword-only
+        # reading (the 6 Dec results). The keyword rules stay as the fallback whenever the model fails or reads
+        # nothing. See scenarios/compare_classifiers.py.
+        self.lm = self.opt.get("lm") or make_llm(self.opt.get("lm_provider", "mock"))
+        if self.opt.get("classifier") == "rules":
+            self.clf = RulesClassifier()
+        else:
+            self.clf = FallbackClassifier(ModelClassifier(self.lm), RulesClassifier())
 
     # ================================================================ driver
     def run(self):
@@ -350,7 +359,9 @@ class Worker:
         (classifiers.LiveRulesClassifier) unless options give another classifier. The batch runs and
         their saved results keep the original rules."""
         default = self.clf
-        self.clf = self.opt.get("live_classifier") or LiveRulesClassifier()
+        self.clf = self.opt.get("live_classifier") or (
+            LiveRulesClassifier() if self.opt.get("classifier") == "rules"
+            else FallbackClassifier(ModelClassifier(self.lm), LiveRulesClassifier()))
         try:
             self._read_note(note)
         finally:
@@ -406,20 +417,33 @@ class Worker:
         return None
 
     # ================================================================ Strategist
+    def _fits(self, eid, iv):
+        """Personalisation check (added 11 Dec 2026): does this fix make sense for this person?"""
+        if self.opt.get("no_personalize"):
+            return True, ""
+        return fits(iv, profile_tags(self.state["profiles"][eid]), self.state.get("constraints", {}).get(eid, ()))
+
     def _rank_interventions(self, eid):
         barriers = sorted(self.m.related(eid, "HAS_BARRIER"), key=lambda r: -r["weight"])
-        ranked = []
+        ranked, unfit = [], {}
         for r in barriers:
             if r["weight"] < 0.4:
                 continue
             for iv, spec in C.INTERVENTIONS.items():
-                if r["obj"] in spec["targets"] and iv not in ranked:
-                    ranked.append(iv)
+                if r["obj"] in spec["targets"] and iv not in ranked and iv not in unfit:
+                    ok, why = self._fits(eid, iv)
+                    if ok:
+                        ranked.append(iv)
+                    else:
+                        unfit[iv] = why
         # Path defaults only when no reason is known: a fix for a reason they never gave is noise.
         if not ranked and not any(r["weight"] >= 0.4 for r in barriers):
             for iv in SEGMENT_DEFAULTS[self.state["segments"][eid]["primary"]]:
-                if iv not in ranked:
+                if iv not in ranked and self._fits(eid, iv)[0]:
                     ranked.append(iv)
+        if unfit:
+            self.state.setdefault("not_suited", {}).setdefault(eid, unfit)     # as at the first plan
+            self.m.log(self.run_id, "fix_not_suited_skipped", eid, unfit)
         return ranked, [(r["obj"], round(r["weight"], 2)) for r in barriers]
 
     def _plan_one(self, eid):
@@ -557,7 +581,7 @@ class Worker:
             p = self.state["profiles"][eid]
             args = {"intervention": iv}
             if iv in C.INTERVENTIONS:
-                args["message"] = render(iv, p)
+                args["message"] = render(iv, p, tags=profile_tags(p))
                 custom = self.state.get("plan", {}).get(eid, {}).get("custom_text", {}).get(iv)
                 if custom:
                     args["message"]["text"] = custom
@@ -732,27 +756,35 @@ class Worker:
             for k in ("customers", "repeat_customers", "sales_inr"):
                 r[k] = int(r[k])
         # the simulator; the worker only reads its outputs
-        world = World(profiles_gt, metrics, seed=self.opt.get("world_seed", 7), effects=self.opt.get("effects"))
+        world = World(profiles_gt, metrics, seed=self.opt.get("world_seed", 7), effects=self.opt.get("effects"),
+                      frictions=self.opt.get("frictions"))
         # INTERACTIVE MODE: the player decides for their own person, so the simulator's random
         # "ignores the advice" draw (DECLINE_PROB) does not apply to them.
         world.declined -= set(self.opt.get("live", ()))
-        ms = self.state.setdefault("measure", {"week": 0, "weekly": {}, "reactivated": [], "review_done": False,
-                                               "adaptations": []})
+        ms = self.state.setdefault("measure", {"week": 0, "weekly": {}, "reactivated": [], "adaptations": [],
+                                               "reviews": {}, "reviews_done": [], "replans": []})
         R = C.GOAL["review_week"]
-        if ms["review_done"]:   # resuming after the mid-point review paused for approvals
-            adapt_keys = [k for k, it in self.state["items"].items() if it["phase"] == "adapt"]
-            if self._execute_items(adapt_keys):
-                return "WAIT"
+        adapt_keys = [k for k, it in self.state["items"].items() if it["phase"].startswith("adapt")]
+        if adapt_keys and self._execute_items(adapt_keys):    # resuming after a review paused for approvals
+            return "WAIT"
         while True:
-            if ms["week"] == R and not ms["review_done"]:
-                live_keys = self._live_midpoint(R)
-                if live_keys == "WAIT":
-                    self._checkpoint()
-                    return "WAIT"
-                ms["review_done"] = True
-                adapt_keys = live_keys + ([] if self.opt.get("no_adapt") else self._review(R))
+            w = ms["week"]
+            if w in C.GOAL["review_weeks"] and w not in ms["reviews_done"]:
+                keys = []
+                if w == R:
+                    keys = self._live_midpoint(R)
+                    if keys == "WAIT":
+                        self._checkpoint()
+                        return "WAIT"
+                if not self.opt.get("no_adapt"):
+                    more = self._progress_review(w)
+                    if more == "WAIT":
+                        self._checkpoint()
+                        return "WAIT"
+                    keys += more
+                ms["reviews_done"].append(w)
                 self._checkpoint()
-                if self._execute_items(adapt_keys):
+                if self._execute_items(keys):
                     return "WAIT"
             if ms["week"] >= C.GOAL["intervention_weeks"]:
                 break
@@ -803,10 +835,20 @@ class Worker:
             hid = f"H-{eid}-midpoint"
             h = self.m.handoff(hid)
             active = [it["iv"] for it in self.state["items"].values() if it["eid"] == eid and it["status"] == "done"]
+            # Added 11 Dec 2026: the worker's own progress reviews (week 2 and now) go into the conversation.
+            recs = self.state["measure"]["reviews"]
+            now = recs.setdefault(str(R), {}).setdefault(eid, {**self._on_track(eid, R), "week": R})
+            earlier = recs.get(str(R - 2), {}).get(eid)
+            behind_twice = bool(now["behind"] and earlier and earlier["behind"])
+            now["streak"] = 2 if behind_twice else int(now["behind"])
+            progress = self._progress_text(eid, R)
+            if behind_twice:
+                progress += (" That is behind where we hoped at week 2 and again now, so I would like to change "
+                             "something in your plan.")
             if h is None:
                 self.m.open_handoff(hid, self.run_id, eid, "entrepreneur", "live_midpoint",
                     "Week-4 check-in: how is it going?",
-                    {"progress": self._progress_text(eid, R),
+                    {"progress": progress, "behind_twice": behind_twice,
                      "plan": [C.INTERVENTIONS[iv]["label"] for iv in active if iv in C.INTERVENTIONS],
                      "reasons": [C.BARRIERS[b]["label"] for b, _ in self._understood(eid)],
                      "alternatives": {iv: v["label"] for iv, v in C.INTERVENTIONS.items()
@@ -826,23 +868,49 @@ class Worker:
             now = {b for b, _ in self._understood(eid)}
             new_reasons = now - before
             plan["barriers"] = [(r["obj"], round(r["weight"], 2)) for r in self.m.related(eid, "HAS_BARRIER")]
+            # Added 11 Dec 2026: the language-model layer reads WHY it is not working (e.g. "my husband takes the
+            # phone all day"). Help they cannot use is stopped, and the constraint is kept for future choices.
+            unusable = []
+            if note["text"].strip():
+                payload = {"week": R, "progress": progress, "reasons_on_file": sorted(before), "answer": note["text"],
+                           "active": [{"id": iv, "label": C.INTERVENTIONS[iv]["label"],
+                                       "needs_phone": bool(C.INTERVENTIONS[iv].get("needs_phone"))}
+                                      for iv in active if iv in C.INTERVENTIONS and iv not in NO_NUDGE]}
+                try:
+                    diag = validate_diagnosis(self.lm.run("diagnose_progress", payload), {a["id"] for a in payload["active"]})
+                except Exception as e:
+                    self.m.log(self.run_id, "llm_fallback", eid, {"where": "midpoint diagnose", "error": str(e)[:200]})
+                    diag = {"cause": "unclear", "unusable": [], "constraint": "none"}
+                if diag["cause"] == "could_not_use":
+                    if diag["constraint"] == "no_phone_daytime":
+                        cons = self.state.setdefault("constraints", {}).setdefault(eid, [])
+                        if "no_phone_daytime" not in cons:
+                            cons.append("no_phone_daytime")
+                    for k, it in self.state["items"].items():
+                        if it["eid"] == eid and it["status"] == "done" and it["iv"] in diag["unusable"]:
+                            it["status"], it["retired_week"] = "retired", R
+                            unusable.append(it["iv"])
+                    resp["working"] = False
             fits = lambda iv: iv in C.INTERVENTIONS and iv not in NO_NUDGE and iv not in active \
                 and bool(set(C.INTERVENTIONS[iv]["targets"]) & now)
             pick = resp.get("swap_to")
             if pick and not fits(pick):
                 self.m.log(self.run_id, "llm_choice_rejected", eid, {"intervention": pick, "where": "midpoint"})
                 pick = None
-            if not pick and (new_reasons or resp.get("working") is False):
+            if not pick and (new_reasons or resp.get("working") is False or behind_twice):
+                # Behind at two reviews in a row: the worker changes the plan even if the person did not ask.
+                ranked, _ = self._rank_interventions(eid)
                 order = [iv for iv, v in C.INTERVENTIONS.items() if set(v["targets"]) & new_reasons] + \
-                        [iv for iv in plan.get("backup", [])]
-                pick = next((iv for iv in order if fits(iv)), None)
+                        [iv for iv in plan.get("backup", [])] + ranked
+                pick = next((iv for iv in order if fits(iv) and self._fits(eid, iv)[0]), None)
             done[eid] = {"working": resp.get("working"), "new_reasons": sorted(new_reasons), "added": pick,
-                         "summary": redact(resp.get("summary", ""))[:300]}
-            if not pick and resp.get("working") is False:
-                # They say it is not working and no other allowed fix fits: ask a person, do not guess.
+                         "summary": redact(resp.get("summary", ""))[:300], "behind_twice": behind_twice}
+            if not pick and (resp.get("working") is False or behind_twice):
+                # Not working (they say so, or behind at two reviews) and no other allowed fix fits: ask a person.
                 self.m.open_handoff(f"H-{eid}-stalled", self.run_id, eid, "eko_team", "stalled",
-                                    "Week-4 follow-up: the entrepreneur says the help is not working and no other "
-                                    "fix on file fits what they said. Could a field agent visit?",
+                                    "Week-4 follow-up: " + ("the entrepreneur says the help is not working"
+                                    if resp.get("working") is False else "behind at weeks 2 and 4") +
+                                    " and no other fix on file fits. Could a field agent visit?",
                                     {"summary": done[eid]["summary"]})
                 done[eid]["escalated"] = True
             if pick:
@@ -856,55 +924,181 @@ class Worker:
                     self.state["items"][drop]["status"] = "retired"
                     self.state["items"][drop]["retired_week"] = R
                 keys.append(self._add_item(eid, pick, "adapt", R + 1))
-                self.state["measure"]["adaptations"].append({"eid": eid, "path": self.state["segments"][eid]["primary"],
-                    "lift": "from the check-in conversation", "dropped": self.state["items"][drop]["iv"] if drop else None,
-                    "added": pick})
+                why = ("you said you could not use it" + (" without a phone in the day" if "no_phone_daytime" in
+                       self.state.get("constraints", {}).get(eid, []) else "") if unusable
+                       else "you named a new reason" if new_reasons else "you said it was not working"
+                       if resp.get("working") is False else "your numbers were behind at week 2 and again at week 4")
+                lab = lambda iv: C.INTERVENTIONS[iv]["label"].split(",")[0].split(":")[0]
+                stopped = unusable + ([self.state["items"][drop]["iv"]] if drop else [])
+                sentence = (f"Week {R}: " + (f"changed plan from {' and '.join(repr(lab(x)) for x in stopped)} to '{lab(pick)}'"
+                                             if stopped else f"added '{lab(pick)}' to the plan") + f" because {why}.")
+                now.update({"decision": "changed the plan", "replanned": True, "sentence": sentence})
+                done[eid]["sentence"] = sentence
+                self.state["measure"]["adaptations"].append({"eid": eid, "week": R, "path": self.state["segments"][eid]["primary"],
+                    "lift": "from the check-in conversation", "dropped": stopped[0] if stopped else None,
+                    "added": pick, "sentence": sentence})
             self.m.log(self.run_id, "midpoint_checkin", eid, done[eid])
         return keys
 
-    def _review(self, R):
-        """Mid-point review: anyone not moving on her own path's metric gets her lower-ranked fix swapped."""
-        weeks = range(1, R + 1)
-        seg = self.state["segments"]
-        keys = []
+    # ---- progress reviews and re-planning (added 11 Dec 2026)
+    def _on_track(self, eid, w):
+        """Compare where this person is with where they should be by week w.
+        Paths 1 and 2: their change over the last 2 weeks against the holdout, versus the share of the
+        8-week target expected by now (ASSUMPTION: a working plan reaches half the target by week 2 and all of
+        it by week 4, because effects build up over about 3 weeks). Behind = less than half of that.
+        Path 3: behind = they have not said they are using the service again yet."""
+        s = self.state["segments"][eid]["primary"]
+        if s == "DISENGAGED":
+            back = bool(self.state["measure"].get("self_reports", {}).get(eid, {}).get(str(w)))
+            return {"behind": not back, "metric": "using the service again", "actual": "yes" if back else "not yet",
+                    "expected": "yes, by week 8",
+                    "status": "back using the service" if back else "not using the service again yet"}
+        target = C.GOAL["target_sales_lift_pct"] if s == "STAGNANT_SALES" else C.GOAL["target_repeat_lift_pp"]
+        expected = target * min(1.0, w / 4)
+        lift = self._path_lift(eid, range(max(1, w - 1), w + 1))
+        unit = "%" if s == "STAGNANT_SALES" else " points"
+        return {"behind": lift < 0.5 * expected, "lift": round(lift, 2), "expected_by_now": round(expected, 2),
+                "metric": "weekly sales vs holdout" if s == "STAGNANT_SALES" else "share of customers coming back vs holdout",
+                "actual": f"{lift:+.1f}{unit}", "expected": f"{expected:+.1f}{unit}",
+                "status": ("sales" if s == "STAGNANT_SALES" else "repeat customers") +
+                          f" {lift:+.1f}{unit} against the holdout, where {expected:+.1f}{unit} was hoped for by now"}
+
+    def _active_nudges(self, eid):
+        return [k for k, it in self.state["items"].items() if it["eid"] == eid and it["status"] == "done"
+                and it["iv"] in C.INTERVENTIONS and it["iv"] not in NO_NUDGE]
+
+    def _streak(self, eid, w):
+        n = 0
+        for rw in sorted((int(k) for k in self.state["measure"]["reviews"]), reverse=True):
+            if rw > w:
+                continue
+            rec = self.state["measure"]["reviews"][str(rw)].get(eid)
+            if not rec or not rec["behind"]:
+                break
+            n += 1
+            if rec.get("replanned"):          # a new plan starts a new count
+                break
+        return n
+
+    def _progress_review(self, w):
+        """Every review week: compare actual with expected for everyone on a plan. Behind at two reviews in a
+        row -> ask the person how it is going, diagnose why (language model, checked by the rules), and change
+        the plan. Returns the new items to run, or 'WAIT' while answers are pending."""
+        ms = self.state["measure"]
+        recs = ms["reviews"].setdefault(str(w), {})
+        keys, waiting = [], False
         for eid, p in self.state["plan"].items():
-            if not p["active"] or eid in self.state.get("midpoint_done", {}) \
-                    or all(iv in NO_NUDGE for iv in p["active"]):
+            if not p["active"] or all(iv in NO_NUDGE for iv in p["active"]):
                 continue
-            s = seg[eid]["primary"]
-            if s == "DISENGAGED":
-                ok = bool(self.state["measure"]["self_reports"].get(eid, {}).get(str(R)))
-                lift = None
-            else:
-                lift = self._path_lift(eid, weeks)
-                ok = lift >= (2.0 if s == "STAGNANT_SALES" else 1.5)
-            if ok:
+            if eid not in recs:
+                recs[eid] = {**self._on_track(eid, w), "week": w}
+            rec = recs[eid]
+            live = eid in self.opt.get("live", ())
+            if not rec["behind"] or live or rec.get("decision"):
+                continue          # on track; or a live player (the week-4 conversation decides); or already done
+            rec["streak"] = self._streak(eid, w)
+            if rec["streak"] < 2:
+                rec["decision"] = "watch: behind once, check again at the next review"
                 continue
-            detected = {b for b, w in p["barriers"] if w >= 0.4}
-            better = [iv for iv in p["backup"] if set(C.INTERVENTIONS[iv]["targets"]) & detected]
-            if not better:
-                # Nothing else on file fits what she told us: ask a person rather than try a random fix.
-                self.m.open_handoff(f"H-{eid}-stalled", self.run_id, eid, "eko_team", "stalled",
-                                    f"No movement on {C.PATHS[s]['name']} after {R} weeks and no other fix fits her "
-                                    "stated barrier. Could a field agent check in?", {"barriers": p["barriers"]})
-                self.m.log(self.run_id, "stalled_escalated", eid, {"lift": lift})
+            active = self._active_nudges(eid)
+            if not active:
+                rec["decision"] = "nothing running to change"
                 continue
-            new_iv = better[0]
-            p["backup"].remove(new_iv)
-            live = [k for k, it in self.state["items"].items() if it["eid"] == eid and it["status"] == "done"
-                    and it["iv"] in C.INTERVENTIONS]
-            # Retire a live fix only if it targets none of her stated barriers; never drop a matched one.
-            drop = next((k for k in reversed(live)
-                         if not set(C.INTERVENTIONS[self.state["items"][k]["iv"]]["targets"]) & detected), None)
-            if drop:
-                self.state["items"][drop]["status"] = "retired"
-                self.state["items"][drop]["retired_week"] = R
-            keys.append(self._add_item(eid, new_iv, "adapt", R + 1))
-            self.state["measure"]["adaptations"].append({"eid": eid, "path": s,
-                "lift": round(lift, 2) if lift is not None else "not re-adopted",
-                "dropped": self.state["items"][drop]["iv"] if drop else None, "added": new_iv})
-            self.m.log(self.run_id, "adapted_plan", eid, {"lift": lift, "added": new_iv})
-        return keys
+            hid = f"H-{eid}-progress-w{w}"
+            h = self.m.handoff(hid)
+            labels = [C.INTERVENTIONS[self.state["items"][k]["iv"]]["label"] for k in active]
+            if h is None:
+                self.m.open_handoff(hid, self.run_id, eid, "entrepreneur", "progress_checkin",
+                    f"Week-{w} check-in: {rec['status']}. Have you been able to use the help ({'; '.join(labels)})? What got in the way?",
+                    {"active": [self.state["items"][k]["iv"] for k in active], "week": w})
+                waiting = True
+                continue
+            if h["status"] != "answered":
+                waiting = True
+                continue
+            keys += self._replan(eid, w, rec, active, json.loads(h["response"]).get("transcript", ""))
+        return "WAIT" if waiting else keys
+
+    def _replan(self, eid, w, rec, active_keys, answer):
+        it = self.state["items"]
+        active = [it[k]["iv"] for k in active_keys]
+        on_file = [b for b, _ in self._understood(eid)]
+        payload = {"week": w, "progress": f"{rec['metric']}: {rec['actual']} (hoped for by now: {rec['expected']})",
+                   "active": [{"id": iv, "label": C.INTERVENTIONS[iv]["label"],
+                               "needs_phone": bool(C.INTERVENTIONS[iv].get("needs_phone"))} for iv in active],
+                   "reasons_on_file": on_file, "answer": answer}
+        self._read_note({"entrepreneur_id": eid, "source": "entrepreneur_interview", "date": str(self.m.today),
+                         "text": answer}, code=False)           # PII and injection screening only
+        try:
+            d = validate_diagnosis(self.lm.run("diagnose_progress", payload), set(active))
+        except Exception as e:                                     # model down: use the offline reader
+            from .mock_llm import diagnose
+            self.m.log(self.run_id, "llm_fallback", eid, {"where": "diagnose", "error": str(e)[:200]})
+            d = validate_diagnosis(diagnose(payload), set(active))
+        rec["diagnosis"] = d
+        lab = lambda iv: C.INTERVENTIONS[iv]["label"]
+        short = lambda iv: lab(iv).split(",")[0].split(":")[0]
+        head = f"Week {w}: behind on goal at {rec['streak']} reviews in a row ({rec['status']})."
+        retire, add, because = [], [], d["explanation"]
+        if d["cause"] == "could_not_use":
+            if d["constraint"] == "no_phone_daytime":
+                cons = self.state.setdefault("constraints", {}).setdefault(eid, [])
+                if "no_phone_daytime" not in cons:
+                    cons.append("no_phone_daytime")
+                self.m.add_fact(eid, "constraint:no_phone_daytime", True, "entrepreneur_interview", str(self.m.today),
+                                "Said at a progress check-in that they cannot use a phone during the day.")
+            retire = [k for k in active_keys if it[k]["iv"] in d["unusable"]] or active_keys[-1:]
+        elif d["cause"] == "different_reason":
+            for b, v in d["new_reasons"].items():
+                self._add_barrier(eid, b, v["confidence"], "entrepreneur_interview", str(self.m.today),
+                                  f"progress check-in: {v['evidence']}")
+            new = set(d["new_reasons"])
+            retire = [k for k in active_keys if not set(C.INTERVENTIONS[it[k]["iv"]]["targets"]) & new][:1]
+            top = max(d["new_reasons"].items(), key=lambda kv: kv[1]["confidence"])[0] if new else None
+            if top and C.BARRIERS[top]["owner"] == "structural":
+                add = ["reasoned_exit" if top in C.REASONED_EXIT_BARRIERS else "structural_referral"]
+        elif d["cause"] == "needs_time":
+            rec["decision"] = "kept the plan"
+            rec["sentence"] = f"{head} Kept the plan because {because}. Check again at the next review."
+            self.m.log(self.run_id, "review_kept_plan", eid, {"week": w, "why": because})
+            return []
+        if not add:
+            used = {x["iv"] for x in it.values() if x["eid"] == eid}
+            ranked, _ = self._rank_interventions(eid)
+            want = set(d["new_reasons"]) if d["cause"] == "different_reason" else set()
+            order = [iv for iv in ranked if want & set(C.INTERVENTIONS[iv]["targets"])] + ranked
+            add = [next((iv for iv in order if iv not in used and iv not in NO_NUDGE), None)]
+            add = [a for a in add if a]
+        if not add:
+            # Nothing else on file fits: ask a person rather than try a random fix.
+            self.m.open_handoff(f"H-{eid}-stalled-w{w}", self.run_id, eid, "eko_team", "stalled",
+                                f"Behind on {rec['metric']} at two reviews in a row and no other fix fits. "
+                                f"What the entrepreneur said: {redact(answer)[:200]}. Could a field agent visit?",
+                                {"diagnosis": d})
+            rec["decision"] = "asked the Eko team"
+            rec["sentence"] = f"{head} No other fix fits ({because}), so the Eko team was asked to send a field agent."
+            self.m.log(self.run_id, "stalled_escalated", eid, {"week": w})
+            return []
+        for k in retire:
+            it[k]["status"], it[k]["retired_week"] = "retired", w
+        new_keys = [self._add_item(eid, iv, f"adapt_w{w}", w + 1) for iv in add]
+        plan = self.state["plan"][eid]
+        before = list(plan["active"])
+        plan["active"] = [iv for iv in plan["active"] if iv not in {it[k]["iv"] for k in retire}] + add
+        rec.update({"decision": "changed the plan", "replanned": True, "before": before, "after": list(plan["active"])})
+        frm = " and ".join(f"'{short(it[k]['iv'])}'" for k in retire) or "the current plan"
+        to = " and ".join(f"'{short(iv)}'" for iv in add)
+        rec["sentence"] = (f"{head} Changed plan from {frm} to {to} because {because}." if retire
+                           else f"{head} Added {to} to the plan because {because}.")
+        self.state["measure"]["adaptations"].append({
+            "eid": eid, "week": w, "path": self.state["segments"][eid]["primary"], "lift": rec.get("lift", rec["actual"]),
+            "dropped": it[retire[0]]["iv"] if retire else None, "added": add[0], "cause": d["cause"],
+            "sentence": rec["sentence"]})
+        self.state["measure"]["replans"].append({"eid": eid, "week": w, "before": before, "after": list(plan["active"]),
+                                                 "cause": d["cause"], "sentence": rec["sentence"]})
+        self.m.log(self.run_id, "adapted_plan", eid, {"week": w, "cause": d["cause"], "added": add,
+                                                       "retired": [it[k]["iv"] for k in retire]})
+        return new_keys
 
     def _final_metrics(self):
         R, W = C.GOAL["review_week"], C.GOAL["intervention_weeks"]

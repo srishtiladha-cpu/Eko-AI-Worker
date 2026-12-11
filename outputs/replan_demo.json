@@ -1,0 +1,145 @@
+{
+  "entrepreneur": "P01",
+  "profile": "works from home, makes each order for the customer, shares a phone",
+  "reasons_read": [
+    [
+      "care_time",
+      0.85
+    ]
+  ],
+  "plan_without_personalisation": [
+    "order_planner",
+    "market_day_alert"
+  ],
+  "not_suited": {
+    "market_day_alert": "this person works from home, and this fix is for people who sell at markets"
+  },
+  "reviews": {
+    "2": {
+      "behind": true,
+      "lift": 0.33,
+      "expected_by_now": 2.5,
+      "metric": "share of customers coming back vs holdout",
+      "actual": "+0.3 points",
+      "expected": "+2.5 points",
+      "status": "repeat customers +0.3 points against the holdout, where +2.5 points was hoped for by now",
+      "week": 2,
+      "streak": 1,
+      "decision": "watch: behind once, check again at the next review"
+    },
+    "4": {
+      "behind": true,
+      "lift": -2.48,
+      "expected_by_now": 5.0,
+      "metric": "share of customers coming back vs holdout",
+      "actual": "-2.5 points",
+      "expected": "+5.0 points",
+      "status": "repeat customers -2.5 points against the holdout, where +5.0 points was hoped for by now",
+      "week": 4,
+      "streak": 2,
+      "diagnosis": {
+        "cause": "could_not_use",
+        "unusable": [
+          "order_planner",
+          "preorder_whatsapp"
+        ],
+        "constraint": "no_phone_daytime",
+        "new_reasons": {},
+        "explanation": "they could not use the phone-based help: The phone is my husband's and he takes it to work all day. I sent the message to two ladies once, that is all. I could not do the voice list either."
+      },
+      "decision": "changed the plan",
+      "replanned": true,
+      "before": [
+        "order_planner",
+        "preorder_whatsapp"
+      ],
+      "after": [
+        "order_book_day"
+      ],
+      "sentence": "Week 4: behind on goal at 2 reviews in a row (repeat customers -2.5 points against the holdout, where +5.0 points was hoped for by now). Changed plan from 'Weekly voice-set order list with delivery dates that can actually be met' and 'Take orders ahead on WhatsApp from regular customers' to 'A paper order book and one fixed order-and-fitting day a week' because they could not use the phone-based help: The phone is my husband's and he takes it to work all day. I sent the message to two ladies once, that is all. I could not do the voice list either.."
+    },
+    "6": {
+      "behind": false,
+      "lift": 3.11,
+      "expected_by_now": 5.0,
+      "metric": "share of customers coming back vs holdout",
+      "actual": "+3.1 points",
+      "expected": "+5.0 points",
+      "status": "repeat customers +3.1 points against the holdout, where +5.0 points was hoped for by now",
+      "week": 6
+    }
+  },
+  "replan": {
+    "eid": "P01",
+    "week": 4,
+    "before": [
+      "order_planner",
+      "preorder_whatsapp"
+    ],
+    "after": [
+      "order_book_day"
+    ],
+    "cause": "could_not_use",
+    "sentence": "Week 4: behind on goal at 2 reviews in a row (repeat customers -2.5 points against the holdout, where +5.0 points was hoped for by now). Changed plan from 'Weekly voice-set order list with delivery dates that can actually be met' and 'Take orders ahead on WhatsApp from regular customers' to 'A paper order book and one fixed order-and-fitting day a week' because they could not use the phone-based help: The phone is my husband's and he takes it to work all day. I sent the message to two ladies once, that is all. I could not do the voice list either.."
+  },
+  "weekly_repeat_rate": {
+    "with_replanning": [
+      34.35,
+      29.59,
+      30.09,
+      30.02,
+      28.91,
+      30.76,
+      30.34,
+      30.76
+    ],
+    "without_replanning": [
+      34.35,
+      29.59,
+      30.09,
+      30.02,
+      26.91,
+      26.76,
+      24.34,
+      24.76
+    ],
+    "holdout_average": [
+      31.125,
+      27.064999999999998,
+      30.68,
+      29.299999999999997,
+      25.095,
+      23.275,
+      24.575,
+      22.25
+    ]
+  },
+  "weeks_5_8_vs_holdout_points": {
+    "with_replanning": 6.39,
+    "without_replanning": 1.89
+  },
+  "group_results_with_replanning": {
+    "treated_n": 24,
+    "holdout_n": 6,
+    "design": "intention to treat",
+    "path1_repeat_did_pp": 2.44,
+    "path1_n": "8 vs 2",
+    "path2_sales_did_pct": 4.6,
+    "path2_n": "8 vs 2",
+    "path3_readoption_treated": 0.25,
+    "path3_readoption_holdout": 0.0,
+    "path3_n": "8 vs 2",
+    "goal_met_repeat": false,
+    "goal_met_sales": false,
+    "goal_met_readoption": false,
+    "reasoned_exits": [
+      "P15"
+    ],
+    "pooled_met_treated": "6/24",
+    "pooled_met_holdout": "0/6",
+    "pooled_fisher_p_one_sided": 0.2267,
+    "pooled_significant": false,
+    "guardrail_flags": [],
+    "adaptations": 2
+  }
+}

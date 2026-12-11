@@ -318,11 +318,11 @@ class Game:
         lab = lambda iv: C.INTERVENTIONS[iv]["label"] if iv in C.INTERVENTIONS else iv
         for a in ms.get("adaptations", []):
             if a["eid"] == eid:
-                out["lines"].append(f"At week 4 the worker changed your plan: it added '{lab(a['added'])}'"
-                                    + (f" and stopped '{lab(a['dropped'])}'." if a["dropped"] else "."))
+                out["lines"].append(a.get("sentence") or (f"At week {a.get('week', 4)} the worker changed your plan: it added '{lab(a['added'])}'"
+                                    + (f" and stopped '{lab(a['dropped'])}'." if a["dropped"] else ".")))
         mp = s.get("midpoint_done", {}).get(eid)
         if mp and mp.get("escalated"):
-            out["lines"].append("At week 4 you said it was not working and nothing else on file fitted, so the "
+            out["lines"].append(("At week 4 your numbers were behind for the second review in a row" if mp.get("working") is not False else "At week 4 you said it was not working") + " and nothing else on file fitted, so the "
                                 "worker asked an Eko field agent to visit you instead of guessing.")
         elif mp and not mp.get("added"):
             out["lines"].append("At week 4 the worker kept your plan as it was, based on what you told it.")

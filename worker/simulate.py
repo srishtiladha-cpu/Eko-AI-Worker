@@ -14,6 +14,7 @@ to someone with low literacy (config.SMS_REACH). So a channel failure now change
 import random
 
 from . import config as C
+from .personalize import fits, profile_tags
 
 
 def weekly_hazard(p_by_week7):
@@ -26,8 +27,15 @@ NO_EFFECT = {"structural_referral", "reasoned_exit"}
 
 
 class World:
-    def __init__(self, profiles, baseline, seed=7, effects=None):
+    def __init__(self, profiles, baseline, seed=7, effects=None, frictions=None):
         self.seed = seed
+        # Added 11 Dec 2026. ASSUMPTIONS, no source:
+        #  * a fix that does not suit the person (a market-day alert for a tailor who works from home) works
+        #    like a fix for the wrong reason: almost no effect;
+        #  * frictions: {eid: {intervention: what they would say}} - fixes this person cannot use in practice
+        #    (for example the phone is with someone else all day). They have no effect. Only scenarios set them.
+        self.tags = {p["entrepreneur_id"]: profile_tags(p) for p in profiles}
+        self.frictions = {e: set(v) for e, v in (frictions or {}).items()}
         self.E = {**C.EFFECTS, **(effects or {})}
         rng = random.Random(seed)
         self.gt = {p["entrepreneur_id"]: {"segment": p["gt_segment"], "barriers": set(p["gt_barriers"].split("|")),
@@ -51,9 +59,9 @@ class World:
             mov = g["movability"]
             rep_up, sales_up, p_readopt = 0.0, 0.0, E["readopt_p_none"]
             for iv, n_weeks, reach in active.get(eid, []):
-                if eid in self.declined or iv in NO_EFFECT:
+                if eid in self.declined or iv in NO_EFFECT or iv in self.frictions.get(eid, ()):
                     continue
-                matched = bool(set(C.INTERVENTIONS[iv]["targets"]) & g["barriers"])
+                matched = bool(set(C.INTERVENTIONS[iv]["targets"]) & g["barriers"]) and fits(iv, self.tags[eid])[0]
                 ramp = min(n_weeks, 3) / 3
                 if matched:
                     rep_up += ramp * E["repeat_pp_matched"] * mov * reach
