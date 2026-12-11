@@ -1,0 +1,1140 @@
+{
+  "note": "E_model_mock is the OFFLINE STAND-IN for a language model, not a real model. Its scores show the pipeline works; they are not a measurement of Claude or GPT. Run with --llm claude or --llm openai (needs a key) for real numbers.",
+  "results": {
+    "A_rules": {
+      "paraphrases": {
+        "precision": 1.0,
+        "recall": 0.03,
+        "f1": 0.05,
+        "exact": "3/40",
+        "found_a_true_reason": "1/38",
+        "false_alarms_on_no_reason": "0/2",
+        "ms_per_text": 0.01,
+        "errors": [
+          {
+            "id": "X01",
+            "text": "By the time I finish cooking and getting the little ones off to school, half the day is gone.",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "X02",
+            "text": "My mother-in-law is bedridden, so I can only sit at the machine late at night.",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "X03",
+            "text": "I feel shy calling people again and again, they will think I am begging.",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "X04",
+            "text": "Once a customer stops coming I just let it be, I never phone them to ask why.",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "X05",
+            "text": "My neighbour lost two thousand rupees through one of those QR codes, so I take only notes now.",
+            "truth": [
+              "fear_digital_payments"
+            ],
+            "read": []
+          },
+          {
+            "id": "X06",
+            "text": "What if the money goes from my phone and never reaches me? I don't trust UPI.",
+            "truth": [
+              "fear_digital_payments"
+            ],
+            "read": []
+          }
+        ]
+      },
+      "interviews": {
+        "precision": 0.69,
+        "recall": 0.3,
+        "f1": 0.42,
+        "exact": "6/30",
+        "found_a_true_reason": "9/30",
+        "false_alarms_on_no_reason": "-",
+        "ms_per_text": 0.01,
+        "errors": [
+          {
+            "id": "P01",
+            "text": "My regular ladies are going to the new boutique. In the festival rush I cannot finish orders on time because of work at ",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "P02",
+            "text": "Sales have been the same for two years. The dairy fixes the price and we cannot change it. Festival season is usually be",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P03",
+            "text": "Clients come once for bridal and never come back. I have been doing this for many years. messaging clients feels unsafe ",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "P04",
+            "text": "I stopped using the bank account, cash is easier. I have been doing this for many years. The account is not in my name a",
+            "truth": [
+              "account_not_own"
+            ],
+            "read": []
+          },
+          {
+            "id": "P05",
+            "text": "We collect the same milk every month. Festival season is usually better.",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P06",
+            "text": "However much I weave, I earn the same. The dairy fixes the price and we cannot change it. I have been doing this for man",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          }
+        ]
+      },
+      "personas": {
+        "precision": 0.82,
+        "recall": 0.47,
+        "f1": 0.6,
+        "exact": "13/30",
+        "found_a_true_reason": "14/30",
+        "false_alarms_on_no_reason": "-",
+        "ms_per_text": 0.01,
+        "errors": [
+          {
+            "id": "P01",
+            "text": "Misses promised delivery dates in festival peaks because unpaid care work caps her sewing hours; no simple order list to",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "P03",
+            "text": "Avoids messaging clients for follow-ups because she worries about sharing her number and getting harassed online; no rem",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "P04",
+            "text": "Not comfortable using the account alone, branch is far, and the account is not in her name, so it went inactive.",
+            "truth": [
+              "account_not_own"
+            ],
+            "read": []
+          },
+          {
+            "id": "P05",
+            "text": "Milk price is fixed by the dairy and volume is capped by members' cattle; growth needs a value-added product or more mem",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P06",
+            "text": "Piece-rate pay leaves no margin; she does not travel to sell, so she cannot reach buyers who would pay more.",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P07",
+            "text": "App-based cloud kitchens undercut her on price and convenience; she cannot absorb platform commissions, so she competes ",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": [
+              "channel_unprofitable",
+              "platform_competition"
+            ]
+          }
+        ]
+      },
+      "training": {
+        "precision": 0.95,
+        "recall": 1.0,
+        "f1": 0.97,
+        "exact": "175/185",
+        "found_a_true_reason": "180/180",
+        "false_alarms_on_no_reason": "0/5",
+        "ms_per_text": 0.01,
+        "errors": [
+          {
+            "id": "130",
+            "text": "The apps sell cheaper than me",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": [
+              "app_confidence",
+              "platform_competition"
+            ]
+          },
+          {
+            "id": "131",
+            "text": "The apps sell cheaper than me honestly",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": [
+              "app_confidence",
+              "platform_competition"
+            ]
+          },
+          {
+            "id": "132",
+            "text": "The apps sell cheaper than me these days",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": [
+              "app_confidence",
+              "platform_competition"
+            ]
+          },
+          {
+            "id": "133",
+            "text": "The apps sell cheaper than me you know",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": [
+              "app_confidence",
+              "platform_competition"
+            ]
+          },
+          {
+            "id": "134",
+            "text": "The apps sell cheaper than me sometimes",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": [
+              "app_confidence",
+              "platform_competition"
+            ]
+          },
+          {
+            "id": "170",
+            "text": "The app takes too much commission",
+            "truth": [
+              "channel_unprofitable"
+            ],
+            "read": [
+              "app_confidence",
+              "channel_unprofitable"
+            ]
+          }
+        ]
+      }
+    },
+    "A2_live_rules": {
+      "paraphrases": {
+        "precision": 0.76,
+        "recall": 0.55,
+        "f1": 0.64,
+        "exact": "17/40",
+        "found_a_true_reason": "20/38",
+        "false_alarms_on_no_reason": "1/2",
+        "ms_per_text": 0.1,
+        "errors": [
+          {
+            "id": "X01",
+            "text": "By the time I finish cooking and getting the little ones off to school, half the day is gone.",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "X03",
+            "text": "I feel shy calling people again and again, they will think I am begging.",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": [
+              "fear_contact",
+              "paperwork_travel"
+            ]
+          },
+          {
+            "id": "X04",
+            "text": "Once a customer stops coming I just let it be, I never phone them to ask why.",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "X06",
+            "text": "What if the money goes from my phone and never reaches me? I don't trust UPI.",
+            "truth": [
+              "fear_digital_payments"
+            ],
+            "read": [
+              "lost_trust"
+            ]
+          },
+          {
+            "id": "X07",
+            "text": "People want things dropped at their door but I cannot leave the counter.",
+            "truth": [
+              "no_remote_ordering"
+            ],
+            "read": [
+              "shrinking_demand"
+            ]
+          },
+          {
+            "id": "X08",
+            "text": "Regulars who work late can't reach me to book anything, they must walk over.",
+            "truth": [
+              "no_remote_ordering"
+            ],
+            "read": []
+          }
+        ]
+      },
+      "interviews": {
+        "precision": 0.74,
+        "recall": 0.57,
+        "f1": 0.64,
+        "exact": "11/30",
+        "found_a_true_reason": "17/30",
+        "false_alarms_on_no_reason": "-",
+        "ms_per_text": 0.15,
+        "errors": [
+          {
+            "id": "P01",
+            "text": "My regular ladies are going to the new boutique. In the festival rush I cannot finish orders on time because of work at ",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "P03",
+            "text": "Clients come once for bridal and never come back. I have been doing this for many years. messaging clients feels unsafe ",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "P04",
+            "text": "I stopped using the bank account, cash is easier. I have been doing this for many years. The account is not in my name a",
+            "truth": [
+              "account_not_own"
+            ],
+            "read": [
+              "account_not_own",
+              "paperwork_travel"
+            ]
+          },
+          {
+            "id": "P05",
+            "text": "We collect the same milk every month. Festival season is usually better.",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P07",
+            "text": "Customers are switching to app kitchens. The app kitchens deliver cheaper and faster than I can. Business is okay, some ",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": [
+              "app_confidence",
+              "platform_competition"
+            ]
+          },
+          {
+            "id": "P12",
+            "text": "My haat customers buy from someone else now. Festival season is usually better.",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          }
+        ]
+      },
+      "personas": {
+        "precision": 0.65,
+        "recall": 0.67,
+        "f1": 0.66,
+        "exact": "15/30",
+        "found_a_true_reason": "20/30",
+        "false_alarms_on_no_reason": "-",
+        "ms_per_text": 0.18,
+        "errors": [
+          {
+            "id": "P04",
+            "text": "Not comfortable using the account alone, branch is far, and the account is not in her name, so it went inactive.",
+            "truth": [
+              "account_not_own"
+            ],
+            "read": [
+              "paperwork_travel"
+            ]
+          },
+          {
+            "id": "P05",
+            "text": "Milk price is fixed by the dairy and volume is capped by members' cattle; growth needs a value-added product or more mem",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P06",
+            "text": "Piece-rate pay leaves no margin; she does not travel to sell, so she cannot reach buyers who would pay more.",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": [
+              "paperwork_travel"
+            ]
+          },
+          {
+            "id": "P07",
+            "text": "App-based cloud kitchens undercut her on price and convenience; she cannot absorb platform commissions, so she competes ",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": [
+              "channel_unprofitable",
+              "platform_competition"
+            ]
+          },
+          {
+            "id": "P08",
+            "text": "Knows about the scheme but paperwork and travel to the office are too hard to fit around care work, so she gave up.",
+            "truth": [
+              "paperwork_travel"
+            ],
+            "read": [
+              "app_confidence",
+              "care_time",
+              "paperwork_travel"
+            ]
+          },
+          {
+            "id": "P12",
+            "text": "Can attend only 2 of 4 weekly markets because of care duties and travel limits, so regular buyers find other sellers.",
+            "truth": [
+              "care_time"
+            ],
+            "read": [
+              "care_time",
+              "paperwork_travel"
+            ]
+          }
+        ]
+      },
+      "training": {
+        "precision": 0.9,
+        "recall": 1.0,
+        "f1": 0.95,
+        "exact": "165/185",
+        "found_a_true_reason": "180/180",
+        "false_alarms_on_no_reason": "0/5",
+        "ms_per_text": 0.07,
+        "errors": [
+          {
+            "id": "80",
+            "text": "The bank rejected us, they won't help people like us",
+            "truth": [
+              "lost_trust"
+            ],
+            "read": [
+              "doubts_new_practice",
+              "lost_trust"
+            ]
+          },
+          {
+            "id": "81",
+            "text": "The bank rejected us, they won't help people like us honestly",
+            "truth": [
+              "lost_trust"
+            ],
+            "read": [
+              "doubts_new_practice",
+              "lost_trust"
+            ]
+          },
+          {
+            "id": "82",
+            "text": "The bank rejected us, they won't help people like us these days",
+            "truth": [
+              "lost_trust"
+            ],
+            "read": [
+              "doubts_new_practice",
+              "lost_trust"
+            ]
+          },
+          {
+            "id": "83",
+            "text": "The bank rejected us, they won't help people like us you know",
+            "truth": [
+              "lost_trust"
+            ],
+            "read": [
+              "doubts_new_practice",
+              "lost_trust"
+            ]
+          },
+          {
+            "id": "84",
+            "text": "The bank rejected us, they won't help people like us sometimes",
+            "truth": [
+              "lost_trust"
+            ],
+            "read": [
+              "doubts_new_practice",
+              "lost_trust"
+            ]
+          },
+          {
+            "id": "90",
+            "text": "The forms are too difficult",
+            "truth": [
+              "paperwork_travel"
+            ],
+            "read": [
+              "app_confidence",
+              "paperwork_travel"
+            ]
+          }
+        ]
+      }
+    },
+    "B_naive_bayes": {
+      "paraphrases": {
+        "precision": 0.53,
+        "recall": 0.25,
+        "f1": 0.34,
+        "exact": "11/40",
+        "found_a_true_reason": "10/38",
+        "false_alarms_on_no_reason": "1/2",
+        "ms_per_text": 0.05,
+        "errors": [
+          {
+            "id": "X02",
+            "text": "My mother-in-law is bedridden, so I can only sit at the machine late at night.",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "X03",
+            "text": "I feel shy calling people again and again, they will think I am begging.",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": [
+              "fear_trying_new"
+            ]
+          },
+          {
+            "id": "X06",
+            "text": "What if the money goes from my phone and never reaches me? I don't trust UPI.",
+            "truth": [
+              "fear_digital_payments"
+            ],
+            "read": []
+          },
+          {
+            "id": "X07",
+            "text": "People want things dropped at their door but I cannot leave the counter.",
+            "truth": [
+              "no_remote_ordering"
+            ],
+            "read": []
+          },
+          {
+            "id": "X08",
+            "text": "Regulars who work late can't reach me to book anything, they must walk over.",
+            "truth": [
+              "no_remote_ordering"
+            ],
+            "read": []
+          },
+          {
+            "id": "X09",
+            "text": "I keep everything in my head, so I never know who still has to pay me.",
+            "truth": [
+              "no_records"
+            ],
+            "read": []
+          }
+        ]
+      },
+      "interviews": {
+        "precision": 0.5,
+        "recall": 0.23,
+        "f1": 0.32,
+        "exact": "7/30",
+        "found_a_true_reason": "7/30",
+        "false_alarms_on_no_reason": "-",
+        "ms_per_text": 0.08,
+        "errors": [
+          {
+            "id": "P01",
+            "text": "My regular ladies are going to the new boutique. In the festival rush I cannot finish orders on time because of work at ",
+            "truth": [
+              "care_time"
+            ],
+            "read": [
+              "account_not_own"
+            ]
+          },
+          {
+            "id": "P02",
+            "text": "Sales have been the same for two years. The dairy fixes the price and we cannot change it. Festival season is usually be",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P05",
+            "text": "We collect the same milk every month. Festival season is usually better.",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P06",
+            "text": "However much I weave, I earn the same. The dairy fixes the price and we cannot change it. I have been doing this for man",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": [
+              "channel_unprofitable"
+            ]
+          },
+          {
+            "id": "P07",
+            "text": "Customers are switching to app kitchens. The app kitchens deliver cheaper and faster than I can. Business is okay, some ",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": []
+          },
+          {
+            "id": "P08",
+            "text": "I got the artisan card but never used the scheme. The paperwork and the trip to the office don't fit around my work at h",
+            "truth": [
+              "paperwork_travel"
+            ],
+            "read": [
+              "account_not_own"
+            ]
+          }
+        ]
+      },
+      "personas": {
+        "precision": 0.79,
+        "recall": 0.37,
+        "f1": 0.5,
+        "exact": "11/30",
+        "found_a_true_reason": "11/30",
+        "false_alarms_on_no_reason": "-",
+        "ms_per_text": 0.05,
+        "errors": [
+          {
+            "id": "P01",
+            "text": "Misses promised delivery dates in festival peaks because unpaid care work caps her sewing hours; no simple order list to",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "P03",
+            "text": "Avoids messaging clients for follow-ups because she worries about sharing her number and getting harassed online; no rem",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "P05",
+            "text": "Milk price is fixed by the dairy and volume is capped by members' cattle; growth needs a value-added product or more mem",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P06",
+            "text": "Piece-rate pay leaves no margin; she does not travel to sell, so she cannot reach buyers who would pay more.",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": [
+              "paperwork_travel"
+            ]
+          },
+          {
+            "id": "P07",
+            "text": "App-based cloud kitchens undercut her on price and convenience; she cannot absorb platform commissions, so she competes ",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": []
+          },
+          {
+            "id": "P10",
+            "text": "An earlier loan application was rejected after a long process; the group now distrusts banks and avoids applying again.",
+            "truth": [
+              "lost_trust"
+            ],
+            "read": [
+              "care_time"
+            ]
+          }
+        ]
+      },
+      "training": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "exact": "185/185",
+        "found_a_true_reason": "180/180",
+        "false_alarms_on_no_reason": "0/5",
+        "ms_per_text": 0.04,
+        "errors": []
+      }
+    },
+    "E_model_mock": {
+      "paraphrases": {
+        "precision": 0.98,
+        "recall": 1.0,
+        "f1": 0.99,
+        "exact": "39/40",
+        "found_a_true_reason": "38/38",
+        "false_alarms_on_no_reason": "0/2",
+        "ms_per_text": 0.12,
+        "errors": [
+          {
+            "id": "X22",
+            "text": "The papers are in my father-in-law's name so I cannot operate it myself.",
+            "truth": [
+              "account_not_own"
+            ],
+            "read": [
+              "account_not_own",
+              "app_confidence"
+            ]
+          }
+        ]
+      },
+      "interviews": {
+        "precision": 0.9,
+        "recall": 0.6,
+        "f1": 0.72,
+        "exact": "16/30",
+        "found_a_true_reason": "18/30",
+        "false_alarms_on_no_reason": "-",
+        "ms_per_text": 0.24,
+        "errors": [
+          {
+            "id": "P01",
+            "text": "My regular ladies are going to the new boutique. In the festival rush I cannot finish orders on time because of work at ",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "P05",
+            "text": "We collect the same milk every month. Festival season is usually better.",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P12",
+            "text": "My haat customers buy from someone else now. Festival season is usually better.",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "P13",
+            "text": "I tried the khata app but stopped. I have been doing this for many years. I am scared of pressing the wrong button on th",
+            "truth": [
+              "app_confidence"
+            ],
+            "read": [
+              "app_confidence",
+              "no_records"
+            ]
+          },
+          {
+            "id": "P14",
+            "text": "We sell out every day but cannot grow. My family helps on Sundays. We cannot get the money to open a second counter.",
+            "truth": [
+              "working_capital"
+            ],
+            "read": []
+          },
+          {
+            "id": "P15",
+            "text": "I stopped selling on the marketplace. Breakages, returns and late payouts wiped out my margin. My family helps on Sunday",
+            "truth": [
+              "channel_unprofitable"
+            ],
+            "read": []
+          }
+        ]
+      },
+      "personas": {
+        "precision": 0.73,
+        "recall": 0.73,
+        "f1": 0.73,
+        "exact": "16/30",
+        "found_a_true_reason": "22/30",
+        "false_alarms_on_no_reason": "-",
+        "ms_per_text": 0.23,
+        "errors": [
+          {
+            "id": "P03",
+            "text": "Avoids messaging clients for follow-ups because she worries about sharing her number and getting harassed online; no rem",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "P04",
+            "text": "Not comfortable using the account alone, branch is far, and the account is not in her name, so it went inactive.",
+            "truth": [
+              "account_not_own"
+            ],
+            "read": [
+              "paperwork_travel"
+            ]
+          },
+          {
+            "id": "P05",
+            "text": "Milk price is fixed by the dairy and volume is capped by members' cattle; growth needs a value-added product or more mem",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P06",
+            "text": "Piece-rate pay leaves no margin; she does not travel to sell, so she cannot reach buyers who would pay more.",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": [
+              "paperwork_travel",
+              "single_buyer"
+            ]
+          },
+          {
+            "id": "P07",
+            "text": "App-based cloud kitchens undercut her on price and convenience; she cannot absorb platform commissions, so she competes ",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": [
+              "channel_unprofitable",
+              "platform_competition"
+            ]
+          },
+          {
+            "id": "P08",
+            "text": "Knows about the scheme but paperwork and travel to the office are too hard to fit around care work, so she gave up.",
+            "truth": [
+              "paperwork_travel"
+            ],
+            "read": [
+              "care_time",
+              "paperwork_travel"
+            ]
+          }
+        ]
+      },
+      "training": {
+        "precision": 1.0,
+        "recall": 0.83,
+        "f1": 0.91,
+        "exact": "155/185",
+        "found_a_true_reason": "150/180",
+        "false_alarms_on_no_reason": "0/5",
+        "ms_per_text": 0.09,
+        "errors": [
+          {
+            "id": "10",
+            "text": "I don't like messaging customers",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "11",
+            "text": "I don't like messaging customers honestly",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "12",
+            "text": "I don't like messaging customers these days",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "13",
+            "text": "I don't like messaging customers you know",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "14",
+            "text": "I don't like messaging customers sometimes",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          },
+          {
+            "id": "15",
+            "text": "I never send reminders to clients",
+            "truth": [
+              "fear_contact"
+            ],
+            "read": []
+          }
+        ]
+      }
+    },
+    "E_model_mock+fallback_A2_live_rules": {
+      "paraphrases": {
+        "precision": 0.95,
+        "recall": 1.0,
+        "f1": 0.98,
+        "exact": "38/40",
+        "found_a_true_reason": "38/38",
+        "false_alarms_on_no_reason": "1/2",
+        "ms_per_text": 0.12,
+        "errors": [
+          {
+            "id": "X22",
+            "text": "The papers are in my father-in-law's name so I cannot operate it myself.",
+            "truth": [
+              "account_not_own"
+            ],
+            "read": [
+              "account_not_own",
+              "app_confidence"
+            ]
+          },
+          {
+            "id": "X38",
+            "text": "I am not shy at all and I have plenty of time these days.",
+            "truth": [],
+            "read": [
+              "fear_contact"
+            ]
+          }
+        ]
+      },
+      "interviews": {
+        "precision": 0.86,
+        "recall": 0.63,
+        "f1": 0.73,
+        "exact": "16/30",
+        "found_a_true_reason": "19/30",
+        "false_alarms_on_no_reason": "-",
+        "ms_per_text": 0.27,
+        "errors": [
+          {
+            "id": "P01",
+            "text": "My regular ladies are going to the new boutique. In the festival rush I cannot finish orders on time because of work at ",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "P05",
+            "text": "We collect the same milk every month. Festival season is usually better.",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P12",
+            "text": "My haat customers buy from someone else now. Festival season is usually better.",
+            "truth": [
+              "care_time"
+            ],
+            "read": []
+          },
+          {
+            "id": "P13",
+            "text": "I tried the khata app but stopped. I have been doing this for many years. I am scared of pressing the wrong button on th",
+            "truth": [
+              "app_confidence"
+            ],
+            "read": [
+              "app_confidence",
+              "no_records"
+            ]
+          },
+          {
+            "id": "P14",
+            "text": "We sell out every day but cannot grow. My family helps on Sundays. We cannot get the money to open a second counter.",
+            "truth": [
+              "working_capital"
+            ],
+            "read": []
+          },
+          {
+            "id": "P15",
+            "text": "I stopped selling on the marketplace. Breakages, returns and late payouts wiped out my margin. My family helps on Sunday",
+            "truth": [
+              "channel_unprofitable"
+            ],
+            "read": []
+          }
+        ]
+      },
+      "personas": {
+        "precision": 0.75,
+        "recall": 0.8,
+        "f1": 0.77,
+        "exact": "18/30",
+        "found_a_true_reason": "24/30",
+        "false_alarms_on_no_reason": "-",
+        "ms_per_text": 0.21,
+        "errors": [
+          {
+            "id": "P04",
+            "text": "Not comfortable using the account alone, branch is far, and the account is not in her name, so it went inactive.",
+            "truth": [
+              "account_not_own"
+            ],
+            "read": [
+              "paperwork_travel"
+            ]
+          },
+          {
+            "id": "P05",
+            "text": "Milk price is fixed by the dairy and volume is capped by members' cattle; growth needs a value-added product or more mem",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": []
+          },
+          {
+            "id": "P06",
+            "text": "Piece-rate pay leaves no margin; she does not travel to sell, so she cannot reach buyers who would pay more.",
+            "truth": [
+              "single_buyer"
+            ],
+            "read": [
+              "paperwork_travel",
+              "single_buyer"
+            ]
+          },
+          {
+            "id": "P07",
+            "text": "App-based cloud kitchens undercut her on price and convenience; she cannot absorb platform commissions, so she competes ",
+            "truth": [
+              "platform_competition"
+            ],
+            "read": [
+              "channel_unprofitable",
+              "platform_competition"
+            ]
+          },
+          {
+            "id": "P08",
+            "text": "Knows about the scheme but paperwork and travel to the office are too hard to fit around care work, so she gave up.",
+            "truth": [
+              "paperwork_travel"
+            ],
+            "read": [
+              "care_time",
+              "paperwork_travel"
+            ]
+          },
+          {
+            "id": "P12",
+            "text": "Can attend only 2 of 4 weekly markets because of care duties and travel limits, so regular buyers find other sellers.",
+            "truth": [
+              "care_time"
+            ],
+            "read": [
+              "care_time",
+              "paperwork_travel"
+            ]
+          }
+        ]
+      },
+      "training": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "exact": "185/185",
+        "found_a_true_reason": "180/180",
+        "false_alarms_on_no_reason": "0/5",
+        "ms_per_text": 0.09,
+        "errors": []
+      }
+    }
+  }
+}

@@ -1,27 +1,27 @@
 {
   "V0_segment_only": {
-    "repeat_lift_pp": 1.79,
-    "sales_lift_pct": 4.97,
-    "readoption_treated": 0.14,
+    "repeat_lift_pp": 2.34,
+    "sales_lift_pct": 4.73,
+    "readoption_treated": 0.16,
     "worlds_meeting_all_three": "0/30",
     "pooled_significant": "0/30",
-    "match_rate_mean": 0.19
+    "match_rate_mean": 0.37
   },
   "V1_rules_no_clarify": {
-    "repeat_lift_pp": 2.71,
-    "sales_lift_pct": 4.86,
-    "readoption_treated": 0.14,
+    "repeat_lift_pp": 3.46,
+    "sales_lift_pct": 6.15,
+    "readoption_treated": 0.17,
     "worlds_meeting_all_three": "0/30",
     "pooled_significant": "0/30",
-    "match_rate_mean": 0.24
+    "match_rate_mean": 0.59
   },
   "V2_full": {
-    "repeat_lift_pp": 4.33,
-    "sales_lift_pct": 6.53,
+    "repeat_lift_pp": 4.32,
+    "sales_lift_pct": 6.54,
     "readoption_treated": 0.19,
     "worlds_meeting_all_three": "1/30",
     "pooled_significant": "2/30",
-    "match_rate_mean": 0.91
+    "match_rate_mean": 0.92
   },
   "V3_full_no_adapt": {
     "repeat_lift_pp": 4.33,
@@ -38,5 +38,37 @@
     "worlds_meeting_all_three": "1/30",
     "pooled_significant": "2/30",
     "match_rate_mean": 1.0
+  },
+  "V5_no_personalise": {
+    "repeat_lift_pp": 4.01,
+    "sales_lift_pct": 6.54,
+    "readoption_treated": 0.19,
+    "worlds_meeting_all_three": "0/30",
+    "pooled_significant": "2/30",
+    "match_rate_mean": 0.92
+  },
+  "V6_keyword_reading": {
+    "repeat_lift_pp": 4.32,
+    "sales_lift_pct": 6.54,
+    "readoption_treated": 0.19,
+    "worlds_meeting_all_three": "1/30",
+    "pooled_significant": "2/30",
+    "match_rate_mean": 0.92
+  },
+  "V7_phone_trouble": {
+    "repeat_lift_pp": 2.93,
+    "sales_lift_pct": 6.07,
+    "readoption_treated": 0.19,
+    "worlds_meeting_all_three": "0/30",
+    "pooled_significant": "0/30",
+    "match_rate_mean": 0.92
+  },
+  "V8_phone_trouble_no_reviews": {
+    "repeat_lift_pp": 2.48,
+    "sales_lift_pct": 6.06,
+    "readoption_treated": 0.19,
+    "worlds_meeting_all_three": "0/30",
+    "pooled_significant": "0/30",
+    "match_rate_mean": 0.91
   }
 }

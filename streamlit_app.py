@@ -235,7 +235,7 @@ def show_result(g):
     st.divider()
     r = g.result()
     st.markdown(f'<div class="eko-done"><span class="eko-dot"></span>The worker ran all {r["weeks"]} simulated '
-                'weeks, checked progress at week 4, and answered the Eko team and the other 29 entrepreneurs '
+                'weeks, checked progress at weeks 2, 4 and 6, and answered the Eko team and the other 29 entrepreneurs '
                 'along the way.</div>', unsafe_allow_html=True)
     st.markdown("### Your result (simulated)")
     if r.get("series"):

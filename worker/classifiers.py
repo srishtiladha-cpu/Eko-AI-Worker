@@ -285,3 +285,40 @@ class LiveRulesClassifier:
             top = sorted(out.items(), key=lambda kv: -kv[1])[:2]
             out = dict(top) if top[1][1] > min(v for v in out.values()) else out
         return out
+
+
+# ---------------------------------------------------------------- E. language model, through worker/llm_tasks.py
+class ModelClassifier:
+    """Reads reasons with a language model (added 11 Dec 2026). Default back end: the offline stand-in
+    (worker/mock_llm.py); set provider='claude' or 'openai' to use a real model. The answer is checked by
+    the rules (known ids only, confidence clamped, evidence redacted). Raises on any model error so that
+    FallbackClassifier can fall back to keywords."""
+
+    def __init__(self, llm=None, provider=None, model=None):
+        from .llm_tasks import make_llm
+        self.llm = llm or make_llm(provider, model)
+        self.name = f"E_model_{self.llm.provider}" + ("" if self.llm.provider == "mock" else f"_{self.llm.model}")
+
+    def predict(self, text):
+        from .llm_tasks import validate_barriers
+        out = self.llm.run("classify_barriers", {"text": text})
+        return {b: v["confidence"] for b, v in validate_barriers(out.get("barriers")).items()}
+
+
+class FallbackClassifier:
+    """Model first; if it fails (no network, bad answer) or finds nothing, use the keyword rules."""
+
+    def __init__(self, first, backup):
+        self.first, self.backup = first, backup
+        self.name = f"{first.name}+fallback_{backup.name}"
+        self.fallbacks = 0
+
+    def predict(self, text):
+        try:
+            out = self.first.predict(text)
+        except Exception:
+            out = {}
+        if not out:
+            out = self.backup.predict(text)
+            self.fallbacks += bool(out)
+        return out

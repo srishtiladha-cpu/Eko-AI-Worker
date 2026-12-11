@@ -68,6 +68,19 @@ flowchart TD
     ENT & EKO -- "answer, then resume from checkpoint" --> O
 ```
 
+## Added 11 Dec 2026: profile check, language-model layer, progress reviews
+
+* **Strategist** checks each candidate fix against the person's profile (`worker/personalize.py`: where they
+  work, made to order, sells to one buyer, phone) and skips fixes that do not suit them, with a logged reason.
+* **Listener / Interviewer** read text through `worker/llm_tasks.py` (back ends: offline stand-in by default,
+  Claude Haiku 5.5, gpt-4.1-mini). Fixed JSON answer formats; the rules validate every answer; keyword rules
+  are the fallback.
+* **Analyst** runs progress reviews at weeks 2, 4 and 6 (`_progress_review`). Behind twice in a row: a
+  `progress_checkin` handoff asks the person, the model layer diagnoses the cause, and `_replan` stops what
+  they cannot use, records constraints (such as no phone in the day), adds the next suitable fix or asks the
+  Eko team, and logs one sentence. Resumable like every other step: answers are waited for, then the review
+  continues where it stopped.
+
 ## Resume and failure handling
 
 ```mermaid
