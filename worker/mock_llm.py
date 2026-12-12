@@ -178,6 +178,116 @@ def diagnose(payload):
             "explanation": "the answer does not say why"}
 
 
+# ---------------------------------------------------------------- reading a reply to "may I go ahead?" (added 12 Dec 2026)
+# Before 12 Dec the web page only had Approve / Decline buttons, and a decline simply stopped that one fix:
+# the reason was stored and never read, and at week 4 the same fix could come back. Now the person can
+# answer in their own words, and the reason for a "no" is read and used to choose something else.
+_YES = re.compile(r"^\s*(yes|yeah|yep|ok(ay)?|haa?n|ha|ji|sure|fine|good|great|theek|thik|accha|achha|alright|go ahead|"
+                  r"please (send|do)|send it|do it|approve)\b|\b(sounds good|looks good|go ahead|that works|i agree|"
+                  r"send it|approved?|happy with (it|this)|let'?s (do|try) (it|this)|fine by me|ok with (it|this)|"
+                  r"no problem|not bad|why not)\b")
+_NO = re.compile(r"^\s*(no|nope|nahi|nahin|na|mat)\b|\b(don'?t|do not|doesn'?t|does not|didn'?t|won'?t|will not|"
+                 r"can'?t|cannot|not)\b.{0,30}\b(want|like|need|work|help|send|do|seem|strong|good|useful|enough|"
+                 r"sure|right|interested|convinced|think|suit|fit|use|trust|agree|for me)|\bdecline|\breject|\brefuse|"
+                 r"\bstop\b|\bskip\b|\bnot (now|interested|for me|this one)|\bno (thanks|thank you|need|use|point)|"
+                 r"\b(rather|instead|prefer|something else|another (idea|way|thing)|different (idea|way|thing))\b|"
+                 r"\b(waste|pointless|useless|weak|too (much|many|hard|difficult|long|complicated|expensive))\b")
+_EDIT = re.compile(r"\b(send|say|write|change (?:it|the (?:message|wording|text))(?: to)?|use|word it)\b[^:\"']{0,40}[:\"']"
+                   r"(?P<new>.{6,})", re.S | re.I)
+_QUESTION = re.compile(r"\?\s*$|^\s*(what|why|how|who|when|will|would|can|could|is|are|does|do)\b")
+CONCERNS = {
+    "not_strong_enough": r"strong|weak|enough|won'?t (work|help|change)|(don'?t|do not) think (it|this|that) "
+                         r"(will|would|can) (work|help|change)|not (work|help|change|useful|effective)|"
+                         r"no use|pointless|useless|not much|small|tried (it|that|this) (before|already)|doesn'?t solve",
+    "too_much_effort": r"too (much|many|hard|difficult|long|complicated)|no time|busy|effort|extra work|tired|cannot manage|"
+                       r"can'?t manage|headache",
+    "customers_wont_like": r"customers? .{0,30}(annoy|irritat|disturb|spam|not like|don'?t like|won'?t like|bother|angry)|"
+                           r"(annoy|irritat|disturb|bother|spam).{0,20}(customers?|them|people|regulars)|too many messages",
+    "cannot_use_phone": r"no (whatsapp|smartphone|phone)|don'?t (use|have) (whatsapp|a smartphone|a phone)|"
+                        r"phone .{0,25}(husband|son|with him|not with me|broken)|(husband|son) .{0,20}(phone|mobile)|"
+                        r"can'?t (read|type)|cannot (read|type)",
+    "already_doing": r"already (do|doing|have|did|tell|told)|i do (it|that|this) already",
+}
+_CONCERNS = {k: re.compile(v) for k, v in CONCERNS.items()}
+_STOP = set("a an the and or to of for my me i you it is this that with on in by at be can will would could "
+            "please something rather instead more do not no but so".split())
+
+
+def _words(text):
+    return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) > 2 and w not in _STOP}
+
+
+def understand_reply(payload):
+    """'May I go ahead with X?' -> what did they mean. Same JSON shape as the real model's answer."""
+    raw = str(payload.get("reply", "")).strip()
+    t = raw.lower().replace("\u2019", "'")
+    concern = next((k for k, rx in _CONCERNS.items() if rx.search(t)), "none")
+    prefer = "none"
+    best = 1
+    for alt in payload.get("alternatives", []):
+        n = len(_words(t) & _words(alt.get("label", "")))
+        if n > best:
+            prefer, best = alt["id"], n
+    m = _EDIT.search(raw)
+    yes, no = bool(_YES.search(t)), bool(_NO.search(t))
+    if re.search(r"\b(no problem|not bad|why not)\b", t):
+        no = bool(re.search(r"\b(but|however)\b.*\b(not|don'?t|no)\b", t))
+    if m:
+        new = m.group("new").strip().strip("\"'").strip()
+        return {"intent": "change_wording", "reason": "", "concern": "none", "prefer": "none",
+                "new_wording": new, "explanation": "they want the message sent with their own wording"}
+    if no or concern != "none" or prefer != "none":
+        return {"intent": "decline", "reason": raw[:200], "concern": concern, "prefer": prefer, "new_wording": "",
+                "explanation": "they said no" + (f" ({concern.replace('_', ' ')})" if concern != "none" else "")
+                               + (" and named something they would rather do" if prefer != "none" else "")}
+    if yes:
+        return {"intent": "approve", "reason": "", "concern": "none", "prefer": "none", "new_wording": "",
+                "explanation": "they said yes"}
+    if _QUESTION.search(t):
+        return {"intent": "question", "reason": "", "concern": "none", "prefer": "none", "new_wording": "",
+                "explanation": "they asked a question instead of answering"}
+    return {"intent": "unclear", "reason": "", "concern": "none", "prefer": "none", "new_wording": "",
+            "explanation": "the reply does not say yes or no"}
+
+
+def replan_after_decline(payload):
+    """They said no to one fix. Pick another from the ALLOWED list that answers their concern."""
+    allowed = payload.get("allowed", {})
+    if not allowed:
+        return {"choice": "none", "why_for_this_person": "", "message_to_entrepreneur": "",
+                "reasoning": "no other fix is allowed for the reasons on file"}
+    dec = payload.get("declined", {})
+    concern, prefer = dec.get("concern", "none"), dec.get("prefer", "none")
+
+    def score(item):
+        iv, a = item
+        s = 0.0
+        if iv == prefer:
+            s += 10
+        if a.get("function") != dec.get("function"):
+            s += 1                                   # a different kind of help, not the same idea again
+        if concern == "not_strong_enough" and (a.get("human_help") or a.get("function") != dec.get("function")):
+            s += 2
+        if concern == "too_much_effort" and not a.get("needs_their_ok") and "Easy" in a.get("east", ""):
+            s += 2
+        if concern == "customers_wont_like" and not a.get("messages_customers"):
+            s += 3
+        if concern == "cannot_use_phone" and not a.get("needs_phone"):
+            s += 3
+        return s
+
+    iv, a = max(allowed.items(), key=score)
+    said = dec.get("reason") or "no"
+    short = lambda lab: lab.split(",")[0].split(":")[0].split(" (")[0]
+    msg = (f"{payload.get('name', '')}, you said: \"{said[:80]}\". Thank you for telling me. "
+           f"So I will not do '{short(dec.get('label', 'that'))}'. Another idea: {short(a['label'])}.").strip()
+    return {"choice": iv, "why_for_this_person": f"they turned down '{short(dec.get('label', ''))}'"
+            + (f" because it {concern.replace('_', ' ')}" if concern not in ("none", "other") else "")
+            + f"; this is a different kind of help ({a.get('function', '')})",
+            "message_to_entrepreneur": msg,
+            "reasoning": "offline stand-in: picked the allowed fix that best answers their concern"}
+
+
 class MockLLM:
     """Same .run(task, payload) interface as the real providers in worker/llm_tasks.py."""
     provider, model = "mock", "offline-stand-in"
@@ -187,4 +297,8 @@ class MockLLM:
             return {"barriers": read_reasons(payload["text"]), "reasoning": "offline stand-in: ideas matched per sentence"}
         if task == "diagnose_progress":
             return diagnose(payload)
+        if task == "understand_reply":
+            return understand_reply(payload)
+        if task == "replan_after_decline":
+            return replan_after_decline(payload)
         raise ValueError(f"unknown task {task}")

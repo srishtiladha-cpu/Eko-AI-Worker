@@ -21,6 +21,22 @@ opportunity, M-Re reflective motivation, M-Au automatic motivation. IVR: interac
 (everyone assigned is counted, including people who never answered). PII: personally identifying
 information. SHG: self-help group.
 
+## New on 12 Dec 2026: replies are understood, a "no" is respected, Claude with no API key
+
+Plain-language write-up: [`docs/09_replies_and_claude_without_key.md`](docs/09_replies_and_claude_without_key.md).
+
+1. **Answer in your own words.** When the worker asks "may I go ahead?", you can type a normal reply ("this
+   doesn't seem strong enough", "haan theek hai", "send it but say ..."). A language model reads it as yes, no
+   (and why), yes with your own wording, a question, or unclear. Only a clear yes lets anything go out.
+2. **A no is respected.** Before, a no stopped that one message, the reason was never read, and at week 4 the same
+   idea could come back. Now the no is final, the reason is read, and the worker offers a different fix that answers
+   it (and asks first). After two no's, or when nothing else fits, it asks an Eko field agent to talk with the person.
+3. **Claude with no API key.** `EKO_LLM=claude-cli` (or `python play.py P09 --llm=claude-cli`, or the choice on the
+   Streamlit page) uses Claude through Claude Code signed in on your computer (`claude -p`). It works where Claude
+   Code is installed and signed in, so on your laptop, not on Streamlit Cloud or Vercel. If Claude cannot answer,
+   the offline stand-in does and the page says so. Checks: `python scenarios/test_replies.py` (47 checks, using a
+   fake `claude` program; see the write-up for what was and was not run against real Claude).
+
 ## New on 11 Dec 2026: personal fixes, a language-model reader, re-planning
 
 Plain-language write-up, with what the numbers do and do not show: [`docs/08_personalisation_llm_replanning.md`](docs/08_personalisation_llm_replanning.md).
@@ -183,7 +199,7 @@ Interview text is redacted (phone and account numbers removed) before it is sent
 | `worker/privacy.py` | PII redaction before anything is stored or sent to a model |
 | `worker/llm.py` | Optional Claude mode for `play.py`: conversation, coding, plan wording, week-4 follow-up. The rules in `agent.py` check everything it returns |
 | `worker/classifiers.py` | Barrier extraction: keyword rules, naive Bayes, hybrid, LLM (optional), and `ModelClassifier` / `FallbackClassifier` (language-model layer first, keywords as fallback) |
-| `worker/llm_tasks.py` | The language-model layer: one interface, back ends `mock` (offline stand-in, default), `claude` (Haiku 5.5), `openai` (gpt-4.1-mini); fixed answer formats; the rules' checks on every answer |
+| `worker/llm_tasks.py` | The language-model layer: one interface, back ends `mock` (offline stand-in, default), `claude-cli` (Claude through Claude Code on this computer, no API key), `claude` (Haiku 5.5, API key), `openai` (gpt-4.1-mini); tasks: read reasons, diagnose a stalled plan, read a reply to "may I go ahead?", choose a fix after a no; the rules' checks on every answer |
 | `worker/mock_llm.py` | The offline stand-in: reads ideas per sentence, handles negation, diagnoses why a plan is behind. Not a real model |
 | `worker/personalize.py` | Who the person is (workplace, made to order, phone) from their records, and whether a fix suits them |
 | `worker/simulate.py` | The simulated world. Holds the hidden ground truth the worker never sees. Effect sizes are in `config.EFFECTS` |

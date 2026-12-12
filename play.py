@@ -8,6 +8,13 @@
                                   the rules' limits, and runs the week-4 follow-up. Needs
                                   `pip install anthropic` and your own API key (asked for at a hidden
                                   prompt, or read from ANTHROPIC_API_KEY). Without it: keyword mode.
+    python play.py P09 --llm=claude-cli
+                                  Claude reads your answers (reasons, replies to "may I go ahead?",
+                                  why a plan is not working) with NO API key, through Claude Code
+                                  signed in on this computer (install Claude Code, run `claude` once
+                                  to sign in). Add --claude as well and Claude runs the whole
+                                  conversation the same keyless way. If Claude cannot answer, the
+                                  offline stand-in does, and the game says so.
 
 The worker starts the conversation, as it would in real life: it noticed something in your
 records and calls you. You type your answers in your own words. It codes them with COM-B, picks
@@ -167,12 +174,32 @@ def ask_you(h, me):
         if d.get("customer_draft"):
             print(f"   Draft for customers: {d['customer_draft']}")
         print(f"   Why it suggests this: {ctx['why']}")
-        a = ask_choice("approve / edit / decline ?", ["approve", "edit", "decline", "a", "e", "d"])[0]
-        if a == "a":
-            return {"decision": "approve"}
-        if a == "e":
-            return {"decision": "approve", "edited_text": ask(">> Type the message you want to send instead: ")}
-        return {"decision": "decline", "reason": ask(">> Why not? (one line): ")}
+        from worker.llm_tasks import make_llm, validate_reply
+        reader = OPTS.get("live_lm") or make_llm("mock")
+        alts = CURRENT["w"]._decline_alternatives(h["entity"]) if CURRENT.get("w") else []
+        while True:
+            text = ask(">> Your answer, in your own words (e.g. yes / no, because ... / send it, but say ...): ").strip()
+            if not text:
+                continue
+            fb = getattr(reader, "fallbacks", 0)
+            r = validate_reply(reader.run("understand_reply", {
+                "request": h["question"], "draft": d.get("text", ""), "customer_draft": d.get("customer_draft", ""),
+                "reply": text, "alternatives": [{"id": a, "label": C.INTERVENTIONS[a]["label"]} for a in alts]}), alts)
+            if getattr(reader, "fallbacks", 0) > fb:
+                print(f"   (Claude could not answer: {reader.last_error[:120]}. The offline stand-in read it instead.)")
+            by = getattr(reader, "answered_by", reader.provider)
+            base = {"reply": text, "understood_by": by, "understood": r["intent"]}
+            print(f"   [how the worker read it ({'Claude' if by.startswith('claude') else 'offline stand-in'}): {r['intent']}"
+                  + (f", because: {r['reason']}" if r["reason"] else "") + "]")
+            if r["intent"] == "approve":
+                return {**base, "decision": "approve"}
+            if r["intent"] == "change_wording":
+                return {**base, "decision": "approve", "edited_text": r["new_wording"]}
+            if r["intent"] == "decline":
+                return {**base, "decision": "decline", "reason": r["reason"] or text, "concern": r["concern"],
+                        "prefer": r["prefer"]}
+            say("Assistant: Sorry, I did not understand. Nothing has been sent. Shall I go ahead? You can say yes, "
+                "no (and why), or give me your own words for the message.")
     return {"ack": True}
 
 
@@ -216,6 +243,7 @@ def playable(w):
 
 
 OPTS = {}
+CURRENT = {}
 
 
 def start(out_dir, eid):
@@ -229,11 +257,21 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     eid = (args[0] if args else "P09").upper()
     OPTS["live"] = [eid]
-    if "--claude" in sys.argv or "--llm" in sys.argv:
+    reader = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--llm=")), os.environ.get("EKO_LLM", "mock"))
+    from worker.llm_tasks import ClaudeCLI, make_llm
+    OPTS["live_lm"] = make_llm(reader)
+    if OPTS["live_lm"].provider == "claude-cli":
+        print(f"   Claude reads your answers ({OPTS['live_lm'].model}, through Claude Code on this computer, no API key).")
+    elif reader.replace("_", "-") == "claude-cli":
+        print("   Claude Code (the `claude` command) is not installed here, so the offline stand-in reads your answers.")
+    if "--claude" in sys.argv:
         try:
             from worker.llm import ClaudeBrain
             model = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--model=")), None)
-            BRAIN["llm"] = ClaudeBrain(model) if model else ClaudeBrain()
+            if OPTS["live_lm"].provider == "claude-cli" and not os.environ.get("ANTHROPIC_API_KEY"):
+                BRAIN["llm"] = ClaudeBrain(cli=ClaudeCLI(model))
+            else:
+                BRAIN["llm"] = ClaudeBrain(model) if model else ClaudeBrain()
             OPTS["llm"] = BRAIN["llm"]
             print(f"   Claude mode on ({BRAIN['llm'].model}). The rules still decide what is allowed.")
         except Exception as e:
@@ -286,6 +324,7 @@ def main():
     while w.state["status"] != "DONE" and rounds < 20:
         rounds += 1
         mine = False
+        CURRENT["w"] = w
         for h in w.m.handoffs(status="open"):
             if h["entity"] == eid and h["to_whom"] == "entrepreneur":
                 w.m.answer_handoff(h["id"], ask_you(h, me)); mine = True

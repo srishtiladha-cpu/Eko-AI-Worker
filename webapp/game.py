@@ -22,6 +22,7 @@ if HERE not in sys.path:
 from worker import config as C                 # noqa: E402
 from worker.agent import Worker                # noqa: E402
 from worker.humans import default_policy       # noqa: E402
+from worker.llm_tasks import make_llm, validate_reply   # noqa: E402
 
 DATA = os.path.join(HERE, "data")
 RUN = "play"
@@ -76,13 +77,19 @@ def playable():
 
 
 class Game:
-    def __init__(self, eid, llm=None):
+    def __init__(self, eid, llm=None, reader=None):
+        """llm: Claude running the whole conversation (worker/llm.ClaudeBrain), or None.
+        reader: the language model that reads YOUR answers (reasons, replies to 'may I go ahead?', why a
+        plan is not working). Default: the offline stand-in; make_llm('claude-cli') for Claude with no key."""
         self.eid = eid
         self.dir = tempfile.mkdtemp(prefix="eko-game-")
         self.opts = {"live": [eid], "trace": True}
         self.llm = llm
         if llm is not None:
             self.opts["llm"] = llm
+        self.reader = reader or make_llm("mock")
+        self.opts["live_lm"] = self.reader
+        self._fallbacks_seen = 0
         self.events = []          # what the page shows, in order: {"who": "worker"|"you"|"note", "text": ...}
         self.pending = []         # handoff ids waiting for the player
         self.rounds = 0
@@ -208,6 +215,63 @@ class Game:
             self.events.append({"who": "you", "text": shown_as})
         if not self.pending:
             self.advance()
+        self._note_fallbacks()
+
+    def reader_name(self):
+        return {"claude-cli": f"Claude ({self.reader.model}, through Claude Code on this computer)",
+                "claude": f"Claude ({self.reader.model}, API)", "openai": f"{self.reader.model}",
+                "mock": "the offline stand-in (not a real language model)"}.get(self.reader.provider, self.reader.provider)
+
+    def _note_fallbacks(self):
+        n = getattr(self.reader, "fallbacks", 0)
+        if n > self._fallbacks_seen and self._fallbacks_seen == 0:      # say it once; the result counts the rest
+            self._fallbacks_seen = n
+            self.events.append({"who": "note", "text": "Claude could not answer just now "
+                                f"({self.reader.last_error[:160]}), so the offline stand-in read your answer instead."
+                                + (" It will keep doing so for this game." if getattr(self.reader, "gave_up", False) else "")})
+
+    # ------------------------------------------------------------------ your own words, to "may I go ahead?"
+    def reply_to_approval(self, text):
+        """You answered an approval request in your own words. The reader works out what you meant:
+        yes / no (and why) / yes with your own wording / a question / unclear. Unclear or a question never
+        counts as a yes: the worker asks again. Returns the reading (a dict)."""
+        h = self.current()
+        if h is None or h["kind"] != "approval":
+            raise ValueError("no approval request is waiting")
+        text = (text or "").strip()
+        alts = self._worker()._decline_alternatives(self.eid)
+        payload = {"request": h["question"], "draft": h["ctx"]["draft"].get("text", ""),
+                   "customer_draft": h["ctx"]["draft"].get("customer_draft", ""), "reply": text,
+                   "alternatives": [{"id": a, "label": C.INTERVENTIONS[a]["label"]} for a in alts]}
+        try:
+            r = validate_reply(self.reader.run("understand_reply", payload), alts)
+        except Exception as e:                       # bare provider failed: nothing is sent on a doubt
+            r = {"intent": "unclear", "reason": "", "concern": "other", "prefer": None, "new_wording": "",
+                 "explanation": f"could not read the reply ({str(e)[:80]})"}
+        by = getattr(self.reader, "answered_by", self.reader.provider)
+        r["by"] = by
+        self._note_fallbacks()
+        who = "Claude" if by.startswith("claude") else "the offline stand-in"
+        heard = {"approve": "you said yes", "decline": "you said no" + (f" because: {r['reason']}" if r["reason"] else ""),
+                 "change_wording": "you said yes, with your own wording", "question": "you asked a question",
+                 "unclear": "it could not tell whether you meant yes or no"}[r["intent"]]
+        self.events.append({"who": "you", "text": text})
+        self.events.append({"who": "note", "text": f"How the worker read your reply ({who}): {heard}."})
+        base = {"reply": text, "understood_by": by, "understood": r["intent"]}
+        if r["intent"] == "approve":
+            self.answer({**base, "decision": "approve"})
+        elif r["intent"] == "change_wording":
+            self.answer({**base, "decision": "approve", "edited_text": r["new_wording"]})
+        elif r["intent"] == "decline":
+            self.answer({**base, "decision": "decline", "reason": r["reason"] or text,
+                         "concern": r["concern"], "prefer": r["prefer"]})
+        else:
+            self.events.append({"who": "worker", "text": "Sorry, I did not understand. Nothing has been sent. "
+                                "Shall I go ahead with this? You can say yes, no (and why), or give me "
+                                "your own words for the message." + (" To your question: I can only help with "
+                                "this message and how you send it; I cannot promise money or offers."
+                                if r["intent"] == "question" else "")})
+        return r
 
     # ------------------------------------------------------------------ Claude mode conversations
     def claude_ctx(self, h):
@@ -336,7 +400,16 @@ class Game:
         if self.llm is not None:
             u = self.llm.usage
             out["lines"].append(f"Claude use this game: {u['calls']} calls, {u['input_tokens']} input and "
-                                f"{u['output_tokens']} output tokens, about ${self.llm.cost_usd():.3f} at list prices.")
+                                f"{u['output_tokens']} output tokens" + (", counted against the signed-in Claude plan."
+                                if getattr(self.llm, "cli", None) else f", about ${self.llm.cost_usd():.3f} at list prices."))
+        if self.reader.provider != "mock":
+            u = self.reader.usage
+            out["lines"].append(f"Your answers were read by {self.reader_name()}: {u['calls']} answered calls"
+                                + (f", {self.reader.fallbacks} times the offline stand-in answered instead"
+                                   if getattr(self.reader, "fallbacks", 0) else "") + ".")
+        for d in w.state.get("declines", {}).get(eid, []):
+            if d.get("sentence"):
+                out["lines"].append(d["sentence"][0].upper() + d["sentence"][1:] + ".")
         outbox = os.path.join(self.dir, RUN, "outbox.jsonl")
         out["outbox"] = open(outbox, encoding="utf-8").read() if os.path.exists(outbox) else ""
         return out

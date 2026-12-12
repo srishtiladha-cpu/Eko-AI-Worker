@@ -17,7 +17,7 @@ import csv, json, math, os, random, re, statistics
 
 from . import config as C
 from .classifiers import FallbackClassifier, LiveRulesClassifier, ModelClassifier, RulesClassifier
-from .llm_tasks import make_llm, validate_barriers, validate_diagnosis
+from .llm_tasks import make_llm, validate_barriers, validate_diagnosis, validate_reply
 from .memory import Memory
 from .messages import render
 from .personalize import fits, profile_tags
@@ -34,6 +34,10 @@ C.SOURCE_TRUST.setdefault("eko_team", 0.9)
 
 UNSAFE_MSG = re.compile(r"loan|credit (is )?approved|guarantee|free money|reward|discount|cashback|OTP|PIN|password"
                         r"|account number|aadhaar", re.I)
+
+
+def spec_label(iv):
+    return C.INTERVENTIONS[iv]["label"] if iv in C.INTERVENTIONS else iv
 
 
 def _safe_message(text):
@@ -91,6 +95,9 @@ class Worker:
         # reading (the 6 Dec results). The keyword rules stay as the fallback whenever the model fails or reads
         # nothing. See scenarios/compare_classifiers.py.
         self.lm = self.opt.get("lm") or make_llm(self.opt.get("lm_provider", "mock"))
+        # The person at the keyboard can have a different (real) model from the 29 simulated people, so that a
+        # slow model such as Claude through Claude Code is only asked about the one person playing (12 Dec 2026).
+        self.live_lm = self.opt.get("live_lm") or self.lm
         if self.opt.get("classifier") == "rules":
             self.clf = RulesClassifier()
         else:
@@ -361,7 +368,7 @@ class Worker:
         default = self.clf
         self.clf = self.opt.get("live_classifier") or (
             LiveRulesClassifier() if self.opt.get("classifier") == "rules"
-            else FallbackClassifier(ModelClassifier(self.lm), LiveRulesClassifier()))
+            else FallbackClassifier(ModelClassifier(self.live_lm), LiveRulesClassifier()))
         try:
             self._read_note(note)
         finally:
@@ -419,6 +426,8 @@ class Worker:
     # ================================================================ Strategist
     def _fits(self, eid, iv):
         """Personalisation check (added 11 Dec 2026): does this fix make sense for this person?"""
+        if iv in self._declined(eid):
+            return False, "the entrepreneur said no to it"
         if self.opt.get("no_personalize"):
             return True, ""
         return fits(iv, profile_tags(self.state["profiles"][eid]), self.state.get("constraints", {}).get(eid, ()))
@@ -590,8 +599,10 @@ class Worker:
                     args["message"]["opening"] = "First, let's look at your own numbers for the last 3 months together."
             approved_by = None
             tier = self.tools.tier(tool)
-            if tier in ("ENTREPRENEUR_APPROVAL", "EKO_APPROVAL"):
-                who = "entrepreneur" if tier == "ENTREPRENEUR_APPROVAL" else "eko_team"
+            if tier in ("ENTREPRENEUR_APPROVAL", "EKO_APPROVAL") or it.get("ask_first"):
+                # ask_first: a replacement after a "no" is offered, not just done, even when the rules would
+                # let the worker send it on its own (12 Dec 2026).
+                who = "eko_team" if tier == "EKO_APPROVAL" else "entrepreneur"
                 hid = f"H-{eid}-{iv}-{it['phase']}"
                 h = self.m.handoff(hid)
                 if h is None:
@@ -612,6 +623,10 @@ class Worker:
                                          if who == "entrepreneur" else "the Eko team said no")
                     it["status"] = "declined"
                     self.m.log(self.run_id, "human_declined", eid, {"iv": iv, "reason": resp.get("reason")})
+                    if who == "entrepreneur":
+                        # Added 12 Dec 2026: a "no" is respected for the rest of the run (never offered again),
+                        # and its reason is read to choose something else instead of carrying on as planned.
+                        keys.extend(self._after_decline(eid, key, resp))
                     continue
                 if resp.get("edited_text"):
                     args["message"]["customer_draft"] = resp["edited_text"]
@@ -646,6 +661,123 @@ class Worker:
                     self.state["items"][k]["status"] = "not_executed_timeout"
             return False
         return waiting
+
+    # ---- after a "no" (added 12 Dec 2026)
+    def _declined(self, eid):
+        return {d["iv"] for d in self.state.get("declines", {}).get(eid, [])}
+
+    def _after_decline(self, eid, key, resp):
+        """The entrepreneur said no to one fix. Before 12 Dec the worker only marked it 'declined' and carried
+        on with the rest of its plan; the reason was stored and never read, and at week 4 the same fix could be
+        proposed again. Now: (1) the no is final for this run; (2) the reason is read (language model, checked
+        by the rules); (3) a different allowed fix is chosen that answers the reason, and asked for again if it
+        needs their OK; (4) after two no's in a row, or when nothing else fits, a person from Eko is asked
+        instead of the worker guessing. Returns the new item keys to run now.
+        Batch runs keep the earlier behaviour (the 6-11 Dec saved results) unless options say
+        replan_on_decline=True; the person playing always gets it."""
+        it = self.state["items"][key]
+        iv = it["iv"]
+        live = eid in self.opt.get("live", ())
+        decl = self.state.setdefault("declines", {}).setdefault(eid, [])
+        reason = redact(str(resp.get("reason", "")))[:200]
+        rec = {"iv": iv, "week": self.state.get("measure", {}).get("week", 0), "reason": reason,
+               "concern": resp.get("concern"), "prefer": resp.get("prefer"), "by": resp.get("understood_by", "")}
+        decl.append(rec)
+        plan = self.state.get("plan", {}).get(eid)
+        if plan and iv in plan.get("active", []):
+            plan["active"] = [x for x in plan["active"] if x != iv]
+        if not (live or self.opt.get("replan_on_decline")) or not plan:
+            return []
+        if iv not in C.INTERVENTIONS:
+            return []
+        lm = self.live_lm if live else self.lm
+        alts_all = self._decline_alternatives(eid)
+        # What was the reason? Read it if the page did not already (the Decline button with a typed reason).
+        if reason and not rec["concern"]:
+            try:
+                r = validate_reply(lm.run("understand_reply", {
+                    "request": C.INTERVENTIONS[iv]["label"], "reply": reason,
+                    "alternatives": [{"id": a, "label": C.INTERVENTIONS[a]["label"]} for a in alts_all]}), alts_all)
+                rec["concern"], rec["prefer"] = r["concern"], r["prefer"]
+            except Exception as e:
+                self.m.log(self.run_id, "llm_fallback", eid, {"where": "read decline reason", "error": str(e)[:200]})
+        if rec.get("concern") == "cannot_use_phone":
+            cons = self.state.setdefault("constraints", {}).setdefault(eid, [])
+            if "no_phone_daytime" not in cons:
+                cons.append("no_phone_daytime")
+            alts_all = self._decline_alternatives(eid)
+        n_replaced = sum(1 for d in decl if d.get("replaced_by"))
+        lab = lambda x: C.INTERVENTIONS[x]["label"].split(",")[0].split(":")[0].split(" (")[0]
+        choice, msg, why = None, "", ""
+        if alts_all and n_replaced < 2:
+            spec = C.INTERVENTIONS[iv]
+            payload = {"name": self.state["profiles"][eid]["display_name"].split(" (")[0],
+                       "business": self.state["profiles"][eid]["business_type"],
+                       "declined": {"id": iv, "label": spec["label"], "function": spec["function"], "reason": reason,
+                                    "concern": rec.get("concern") or "none", "prefer": rec.get("prefer") or "none"},
+                       "reasons_on_file": [{"id": b, "label": C.BARRIERS[b]["label"]} for b, _ in self._understood(eid)],
+                       "already_declined": sorted(self._declined(eid)),
+                       "allowed": {a: {"label": C.INTERVENTIONS[a]["label"], "function": C.INTERVENTIONS[a]["function"],
+                                       "east": C.INTERVENTIONS[a]["east"],
+                                       "needs_their_ok": C.INTERVENTIONS[a]["tier"] == "ENTREPRENEUR_APPROVAL",
+                                       "messages_customers": C.INTERVENTIONS[a]["tool"] == "draft_customer_messages",
+                                       "human_help": C.INTERVENTIONS[a]["tool"] in ("schedule_field_visit", "schedule_peer_call"),
+                                       "needs_phone": bool(C.INTERVENTIONS[a].get("needs_phone"))}
+                                   for a in alts_all}}
+            try:
+                out = lm.run("replan_after_decline", payload)
+            except Exception as e:
+                self.m.log(self.run_id, "llm_fallback", eid, {"where": "replan after decline", "error": str(e)[:200]})
+                from .mock_llm import replan_after_decline
+                out = replan_after_decline(payload)
+            choice = out.get("choice")
+            if choice not in alts_all:                         # the rules decide what is allowed
+                if choice not in (None, "none"):
+                    self.m.log(self.run_id, "llm_choice_rejected", eid, {"intervention": choice, "where": "after decline"})
+                choice = None
+            else:
+                msg = _safe_message(out.get("message_to_entrepreneur", ""))
+                why = redact(str(out.get("why_for_this_person", "")))[:300]
+        if choice:
+            new_key = self._add_item(eid, choice, it["phase"], it["start_week"])
+            self.state["items"][new_key]["ask_first"] = True
+            self.state["items"][new_key]["replaces"] = iv
+            rec["replaced_by"] = choice
+            plan["active"] = plan.get("active", []) + [choice]
+            plan["backup"] = [x for x in plan.get("backup", []) if x != choice]
+            if msg:
+                plan.setdefault("custom_text", {})[choice] = msg
+            if why:
+                plan.setdefault("why_for_them", {})[choice] = why
+            plan["note"] = (f"you said no to '{lab(iv)}'" + (f" ({reason})" if reason else "") +
+                            f", so the worker will not do it, and is suggesting '{lab(choice)}' instead")
+            rec["sentence"] = plan["note"]
+            self.m.log(self.run_id, "replanned_after_decline", eid, {"declined": iv, "added": choice,
+                                                                    "concern": rec.get("concern"), "reason": reason})
+            self._checkpoint()
+            return [new_key]
+        hid = f"H-{eid}-declined-{len(decl)}"
+        self.m.open_handoff(hid, self.run_id, eid, "eko_team", "declined_no_alternative",
+                            f"The entrepreneur said no to '{spec_label(iv)}'" + (f" ('{reason}')" if reason else "") +
+                            (" after already turning down another suggestion" if n_replaced else "") +
+                            ". No other allowed fix fits what they told us. Could a field agent talk with them about "
+                            "what would help?", {"declines": decl})
+        plan["note"] = (f"you said no to '{lab(iv)}'" + (f" ({reason})" if reason else "") +
+                        ", so the worker will not do it. " + ("Nothing else on file fits, so" if not alts_all
+                        else "You have turned down two suggestions, so rather than keep guessing,") +
+                        " it asked an Eko field agent to talk with you")
+        rec["sentence"] = plan["note"]
+        self.m.log(self.run_id, "decline_escalated", eid, {"declined": iv, "reason": reason})
+        self._checkpoint()
+        return []
+
+    def _decline_alternatives(self, eid):
+        """Fixes the rules allow after a no: they target a reason on file, suit the person, are not a no-nudge
+        routing, and have not been tried, declined or planned already."""
+        used = {x["iv"] for x in self.state["items"].values() if x["eid"] == eid}
+        reasons = {b for b, _ in self._understood(eid)}
+        return [iv for iv, v in C.INTERVENTIONS.items()
+                if iv not in NO_NUDGE and iv not in used and set(v["targets"]) & reasons and self._fits(eid, iv)[0]]
 
     def _done_channel(self, key):
         r = self.m.db.execute("SELECT result FROM actions WHERE idem_key=?", (key,)).fetchone()
@@ -877,7 +1009,7 @@ class Worker:
                                        "needs_phone": bool(C.INTERVENTIONS[iv].get("needs_phone"))}
                                       for iv in active if iv in C.INTERVENTIONS and iv not in NO_NUDGE]}
                 try:
-                    diag = validate_diagnosis(self.lm.run("diagnose_progress", payload), {a["id"] for a in payload["active"]})
+                    diag = validate_diagnosis(self.live_lm.run("diagnose_progress", payload), {a["id"] for a in payload["active"]})
                 except Exception as e:
                     self.m.log(self.run_id, "llm_fallback", eid, {"where": "midpoint diagnose", "error": str(e)[:200]})
                     diag = {"cause": "unclear", "unusable": [], "constraint": "none"}
@@ -892,7 +1024,7 @@ class Worker:
                             unusable.append(it["iv"])
                     resp["working"] = False
             fits = lambda iv: iv in C.INTERVENTIONS and iv not in NO_NUDGE and iv not in active \
-                and bool(set(C.INTERVENTIONS[iv]["targets"]) & now)
+                and iv not in self._declined(eid) and bool(set(C.INTERVENTIONS[iv]["targets"]) & now)
             pick = resp.get("swap_to")
             if pick and not fits(pick):
                 self.m.log(self.run_id, "llm_choice_rejected", eid, {"intervention": pick, "where": "midpoint"})

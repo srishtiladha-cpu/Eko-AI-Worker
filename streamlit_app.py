@@ -8,8 +8,11 @@ Two pages:
   * Results: the saved results of the automatic runs (scenarios, 200 simulated worlds, ablation,
     model comparison), read from outputs/.
 
-Free keyword mode by default. Claude mode is offered only when the site owner has put
-ANTHROPIC_API_KEY in the app's secrets; visitors are never asked for a key.
+Who reads your answers (12 Dec 2026): the offline stand-in by default, or Claude with NO API key
+when Claude Code is installed and signed in on the computer running this app (EKO_LLM=claude-cli, or
+pick it on the page). That works on your own laptop, not on Streamlit Cloud. "Let Claude run the whole
+conversation" is offered with Claude Code, or when the site owner has put ANTHROPIC_API_KEY in the
+app's secrets; visitors are never asked for a key.
 """
 import html
 import json
@@ -20,6 +23,7 @@ import streamlit as st
 
 from webapp import theme
 from webapp.game import Game, playable
+from worker.llm_tasks import ClaudeCLI, claude_cli_available, make_llm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "outputs")
@@ -43,10 +47,26 @@ def owner_model():
         return "claude-haiku-5-5"
 
 
+def setting(name, default=""):
+    v = os.environ.get(name)
+    if v:
+        return v
+    try:
+        return str(st.secrets.get(name, default))
+    except Exception:
+        return default
+
+
+READERS = {"mock": "Offline stand-in (built in, works everywhere; not a real language model)",
+           "claude-cli": "Claude, through Claude Code signed in on this computer (no API key)"}
+
+
 def make_brain():
     try:
-        import anthropic
         from worker.llm import ClaudeBrain
+        if not owner_key() and claude_cli_available():
+            return ClaudeBrain(cli=ClaudeCLI())        # keyless: the computer's Claude Code login
+        import anthropic
         return ClaudeBrain(owner_model(), client=anthropic.Anthropic(api_key=owner_key()))
     except Exception as e:
         st.warning(f"Claude mode could not start ({str(e)[:120]}). Using the free keyword mode.")
@@ -189,18 +209,26 @@ def ask_you(g, h):
         body += f"\n\n**Why it suggests this:** {ctx['why']}"
         with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(body)
-        choice = st.radio("Your answer", ["Approve", "Approve with my own wording", "Decline"], horizontal=True,
-                          key=f"r_{h['id']}")
-        with st.form(f"f_{h['id']}"):
+        choice = st.radio("Your answer", ["Answer in my own words", "Approve", "Approve with my own wording", "Decline"],
+                          horizontal=True, key=f"r_{h['id']}")
+        with st.form(f"f_{h['id']}_{len(g.events)}"):
             extra = ""
-            if choice == "Approve with my own wording":
+            if choice == "Answer in my own words":
+                extra = st.text_input("Your reply (for example: yes / no, because ... / send it, but say ...)")
+                st.caption(f"Read by {g.reader_name()}. Only a clear yes lets anything go out.")
+            elif choice == "Approve with my own wording":
                 extra = st.text_area("Type the message you want to send instead")
             elif choice == "Decline":
                 extra = st.text_input("Why not? (one line)")
             sent = st.form_submit_button("Send answer", type="primary")
-        if sent:
+        if sent and choice == "Answer in my own words" and not extra.strip():
+            st.warning("Please type a reply, even a short one.")
+        elif sent:
             say_worker(g, body)
-            if choice == "Approve":
+            if choice == "Answer in my own words":
+                with st.spinner("Reading your reply..."):
+                    g.reply_to_approval(extra)
+            elif choice == "Approve":
                 g.answer({"decision": "approve"}, "Approve")
             elif choice == "Decline":
                 g.answer({"decision": "decline", "reason": extra}, f"Decline: {extra}" if extra else "Decline")
@@ -325,17 +353,26 @@ def page_play():
         ids = [p["id"] for p in ps]
         eid = st.selectbox("Who do you want to play?", ids, index=ids.index("P09") if "P09" in ids else 0,
                            format_func=lambda k: label[k])
+        readers = ["mock"] + (["claude-cli"] if claude_cli_available() else [])
+        want = setting("EKO_LLM", "claude-cli").replace("_", "-")
+        reader = st.radio("Who reads your answers?", readers, index=readers.index(want) if want in readers else 0,
+                          format_func=READERS.get,
+                          help="Claude through Claude Code needs the `claude` command installed and signed in on the "
+                               "computer running this app (run `claude` once in a terminal to sign in). It does not "
+                               "work on a hosted site. If Claude cannot answer, the offline stand-in answers "
+                               "and the page says so.")
+        if "claude-cli" not in readers:
+            st.caption("Claude Code is not installed on the computer running this app, so the offline stand-in "
+                       "reads your answers. On your own laptop: install Claude Code, run `claude` once to sign "
+                       "in, then restart this app.")
         use_claude = False
-        if owner_key():
-            use_claude = st.toggle("Let Claude run the conversation", value=False,
+        if owner_key() or reader == "claude-cli":
+            use_claude = st.toggle("Let Claude run the whole conversation", value=False,
                                    help="Claude decides what to ask next, codes your reasons and words the help. "
-                                        "The rules still decide what is allowed.")
-        else:
-            st.caption("Running in the free keyword mode. It misses many free-text answers, so expect a "
-                       "multiple-choice question when it is not sure.")
+                                        "The rules still decide what is allowed. Slower: each turn takes a few seconds.")
         if st.button("Start the check-in", type="primary"):
             with st.spinner("The worker is reading everyone's records..."):
-                st.session_state.game = Game(eid, make_brain() if use_claude else None)
+                st.session_state.game = Game(eid, make_brain() if use_claude else None, reader=make_llm(reader))
             st.rerun()
         return
 
@@ -346,6 +383,7 @@ def page_play():
         st.caption(f"The worker's goal: {g.intro['goal']}")
         if g.llm is not None:
             st.caption(f"Claude mode on ({g.llm.model}). The rules still decide what is allowed.")
+        st.caption(f"Your answers are read by {g.reader_name()}.")
     if st.button("Start over with someone else"):
         g.cleanup()
         for k in [k for k in st.session_state if k.startswith("claude_out_")]:
