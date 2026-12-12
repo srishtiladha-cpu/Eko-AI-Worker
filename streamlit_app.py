@@ -384,6 +384,17 @@ def page_play():
         if g.llm is not None:
             st.caption(f"Claude mode on ({g.llm.model}). The rules still decide what is allowed.")
         st.caption(f"Your answers are read by {g.reader_name()}.")
+        if g.reader.provider == "claude-cli":
+            u, fb = g.reader.usage, getattr(g.reader, "fallbacks", 0)
+            if not fb and not u["calls"]:
+                st.info("Claude check: nothing read yet. After your first answer, this box shows whether Claude "
+                        "really answered (green) or the offline stand-in had to (orange).")
+            elif fb and not u["calls"]:
+                st.warning(f"Claude has not answered yet: the offline stand-in answered {fb} time(s). Reason: "
+                           f"{g.reader.last_error[:160]}. Run `python check_claude.py` to see what to fix.")
+            else:
+                st.success(f"Claude check: Claude answered {u['calls']} time(s) so far"
+                           + (f"; the offline stand-in answered {fb} time(s)." if fb else "; the stand-in was not needed."))
     if st.button("Start over with someone else"):
         g.cleanup()
         for k in [k for k in st.session_state if k.startswith("claude_out_")]:

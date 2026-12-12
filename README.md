@@ -24,6 +24,7 @@ information. SHG: self-help group.
 ## New on 12 Dec 2026: replies are understood, a "no" is respected, Claude with no API key
 
 Plain-language write-up: [`docs/09_replies_and_claude_without_key.md`](docs/09_replies_and_claude_without_key.md).
+Step-by-step for your own laptop: [`docs/10_run_on_your_laptop.md`](docs/10_run_on_your_laptop.md). Quick check that Claude really answers: `python check_claude.py`.
 
 1. **Answer in your own words.** When the worker asks "may I go ahead?", you can type a normal reply ("this
    doesn't seem strong enough", "haan theek hai", "send it but say ..."). A language model reads it as yes, no
