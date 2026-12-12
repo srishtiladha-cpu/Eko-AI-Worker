@@ -1,6 +1,7 @@
 """Optional: Claude runs the conversation and proposes the plan. The rules stay in charge.
 
-What Claude does (only in interactive mode, only with your own API key):
+What Claude does (only in interactive mode; with your own API key, or with NO key through the Claude Code
+app signed in on this computer: ClaudeBrain(cli=ClaudeCLI()), added 12 Dec 2026):
   * check-in: decides what to ask next from what the person has said (up to 4 questions),
     then codes the reasons with the barrier catalogue (each reason has a fixed COM-B code);
   * plan: chooses up to 2 fixes from the ones the rules allow for those reasons, and words the
@@ -78,7 +79,11 @@ def get_api_key():
 class ClaudeBrain:
     """The three model calls the interactive worker can make. Each returns a plain dict."""
 
-    def __init__(self, model=DEFAULT_MODEL, client=None):
+    def __init__(self, model=DEFAULT_MODEL, client=None, cli=None):
+        self.cli = cli
+        if cli is not None:                  # keyless: Claude Code's `claude -p` (worker/llm_tasks.ClaudeCLI)
+            self.client, self.model, self.usage = None, cli.model, cli.usage
+            return
         if client is None:
             import anthropic  # optional dependency: pip install anthropic
             key = get_api_key()
@@ -91,6 +96,8 @@ class ClaudeBrain:
 
     # ------------------------------------------------------------------ plumbing
     def _call(self, system, messages, schema, max_tokens=2000):
+        if self.cli is not None:
+            return self.cli.complete_json(system, messages[0]["content"], schema)
         resp = self.client.messages.create(
             model=self.model, max_tokens=max_tokens, system=system, messages=messages,
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
@@ -104,6 +111,8 @@ class ClaudeBrain:
         return json.loads(text)
 
     def cost_usd(self):
+        if self.cli is not None:
+            return 0.0                       # counted against the signed-in Claude plan, not billed per call
         pi, po = PRICES.get(self.model, (0, 0))
         return self.usage["input_tokens"] / 1e6 * pi + self.usage["output_tokens"] / 1e6 * po
 
