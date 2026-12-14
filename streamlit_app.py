@@ -104,6 +104,12 @@ def people():
 
 
 # ---------------------------------------------------------------- page: play
+def lines_md(text):
+    """Keep a numbered list of options as separate lines, numbered as written (0 = none of these)."""
+    import re as _re
+    return "  \n".join(_re.sub(r"^(\d+)\. ", r"\1\\. ", ln) for ln in (text or "").split("\n"))
+
+
 def say_worker(g, text, speaker="Assistant"):
     g.events.append({"who": "worker", "text": f"**{speaker}:** {text}"})
 
@@ -145,16 +151,16 @@ def claude_conversation(g, h):
     for who, text in g.chat:
         with st.chat_message("user" if who == "entrepreneur" else "assistant",
                              avatar=":material/person:" if who == "entrepreneur" else ":material/call:"):
-            st.markdown(text)
+            st.markdown(lines_md(text))
     if out.get("reasoning"):
         st.caption(f"Worker's reasoning: {out['reasoning']}")
     if out.get("action") == "finish":
         with st.chat_message("assistant", avatar=":material/call:"):
-            st.markdown(out.get("say", ""))
+            st.markdown(lines_md(out.get("say", "")))
         if st.button("Continue", type="primary"):
             for who, text in g.chat:
                 g.events.append({"who": "you" if who == "entrepreneur" else "worker", "text": text})
-            say_worker(g, out.get("say", ""))
+            say_worker(g, lines_md(out.get("say", "")))
             del st.session_state[key]
             with st.spinner("The worker is carrying on..."):
                 g.claude_finish(h, out)

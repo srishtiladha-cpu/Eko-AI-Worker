@@ -461,6 +461,64 @@ class Worker:
         svc = self.state["profiles"][eid].get("dropped_service") or "an Eko service"
         return f"In your records, you used {svc} {b['svc_early']} times early on, and not at all in the last 4 weeks."
 
+    def _records_text(self, eid):
+        """All of this person's own numbers, in plain words, for the <records> section of the check-in prompt
+        (14 Dec 2026: before, the prompt only had the one number that put them on their path)."""
+        b = self.state["baseline"][eid]
+        rr = b["repeat_rate_series"]
+        svc = self.state["profiles"][eid].get("dropped_service") or "Eko services"
+        return "\n".join([
+            f"Share of customers who come back: about {statistics.mean(rr[:4]):.0f}% in weeks 1-4, "
+            f"{statistics.mean(rr[-4:]):.0f}% in weeks 9-12 (trend {b['slope_pp']:+.2f} points a week).",
+            f"Sales over the 12 weeks: {b['sales_growth']:+.1%}.",
+            f"Use of {svc}: {b['svc_early']} times in the first 6 weeks, {b['svc_late']} in the last 4.",
+        ])
+
+    def _offer_options(self, eid, active, n=3):
+        """The 2 or 3 numbered options offered at the week-4 follow-up when the help is not working or the
+        person asks for options (14 Dec 2026). Each is a fix the rules allow that fits this person
+        (personalize.fits), is not already in use or declined, and targets a reason that is on file, among the
+        check-in's hypotheses, or common on their path; fixes made for people like them (their workplace,
+        made-to-order) come before general ones. The reason it targets is kept, so a pick is recorded as
+        their reason and the rules' check on a swap still holds."""
+        seg = self.state["segments"][eid]["primary"]
+        tags = profile_tags(self.state["profiles"][eid])
+        on_file = [b for b, _ in sorted(self._understood(eid), key=lambda x: -x[1])]
+        hyps = self.state.get("live", {}).get(eid, {}).get("hypotheses", [])
+        reasons = [b for b in dict.fromkeys(on_file + hyps + list(C.CLARIFY_OPTIONS.get(seg, [])))
+                   if b in C.BARRIERS and C.BARRIERS[b]["owner"] != "structural"]
+        used = set(active) | set(self._declined(eid))
+        ivs = list(C.INTERVENTIONS)
+        cands = []
+        for i, b in enumerate(reasons):
+            for iv, v in C.INTERVENTIONS.items():
+                if b not in v["targets"] or iv in NO_NUDGE or iv in used or not self._fits(eid, iv)[0]:
+                    continue
+                suits = v.get("suits", {})
+                made_for_them = (tags["workplace"] in suits.get("workplace", ())) + \
+                    bool(suits.get("made_to_order") and tags["made_to_order"])
+                no_phone_needed = tags["phone"] in ("shared", "feature", "none") and not v.get("needs_phone")
+                # Reasons she gave (or the check-in's hypotheses) first; then fixes made for people like her;
+                # then path order; then, among fixes made for people like her, one that needs no phone first
+                # when she has no smartphone of her own.
+                cands.append(((b not in on_file + hyps), -made_for_them, i, -(no_phone_needed and made_for_them > 0),
+                              ivs.index(iv), iv, b))
+        cands.sort()
+        out, per_reason = [], {}
+        for *_, iv, b in cands:
+            if len(out) == n:
+                break
+            spec = C.INTERVENTIONS[iv]
+            same = any(o["id"] == iv or (C.INTERVENTIONS[o["id"]]["tool"] == spec["tool"] and
+                       set(C.INTERVENTIONS[o["id"]]["targets"]) & set(spec["targets"])) for o in out)
+            if same or per_reason.get(b, 0) >= 2:      # options that differ, and from at least two reasons
+                continue
+            per_reason[b] = per_reason.get(b, 0) + 1
+            lab = spec["label"].split(";")[0].split(" (")[0]
+            out.append({"id": iv, "reason": b, "why": C.BARRIERS[b]["label"],
+                        "label": lab if len(lab) <= 120 else lab[:117].rsplit(" ", 1)[0] + "..."})
+        return out
+
     def _understood(self, eid):
         return [(r["obj"], r["weight"]) for r in self.m.related(eid, "HAS_BARRIER") if r["weight"] >= 0.4]
 
@@ -486,6 +544,7 @@ class Worker:
             self.m.open_handoff(hid, self.run_id, eid, "entrepreneur", "live_checkin",
                                 f"{p['channel']} check-in in {p['language']}: {C.PATHS[path]['opening']}",
                                 {**questions, "why_calling": self._why_calling(eid, path),
+                                 "path_id": path, "records": self._records_text(eid),
                                  "profile": self._profile_for_prompt(eid), "memory": self.memory_context(eid)})
             return "WAIT"
         if h["status"] != "answered":
@@ -499,6 +558,7 @@ class Worker:
             # with sensitive money/account details replaced, in the conversation memory (14 Dec 2026), so
             # later prompts can use what the person said. The coded reasons keep a short redacted quote.
             live["summary"] = redact(resp.get("summary", ""))[:400]
+            live["hypotheses"] = [b for b in resp.get("hypotheses", []) if b in C.BARRIERS][:3]
             if resp.get("barriers"):
                 self._read_note(note, code=False)          # still screened for PII and injected instructions
                 self._take_model_barriers(eid, resp["barriers"], resp.get("by", "model"))
@@ -577,6 +637,16 @@ class Worker:
                 # up, falling demand...), so the interactive list adds common reasons up to the 9 keypad
                 # numbers, and 0 for "none of these". The batch runs keep the path's own list.
                 options += [o for o in C.LIVE_CLARIFY_EXTRA if o not in options][:max(0, 9 - len(options))]
+                hyps = self.state.get("live", {}).get(eid, {}).get("hypotheses", [])
+                if hyps:
+                    # 14 Dec 2026: the model-led check-in formed hypotheses from her profile, numbers and
+                    # answers. The list is then SHORT and tailored: those first, then reasons that have a fix
+                    # that suits her (or are outside her control), 5 in all, rather than the same 9 for everyone.
+                    fixable = lambda b: C.BARRIERS[b]["owner"] == "structural" or any(
+                        b in v["targets"] and iv not in NO_NUDGE and self._fits(eid, iv)[0]
+                        for iv, v in C.INTERVENTIONS.items())
+                    options = list(dict.fromkeys([h for h in hyps if h in C.BARRIERS] +
+                                                 [o for o in options if fixable(o)]))[:5]
                 labels = {str(i + 1): C.BARRIERS[o]["label"] for i, o in enumerate(options)}
                 labels["0"] = "None of these / something else"
             ids = {str(i + 1): o for i, o in enumerate(options)}
@@ -586,7 +656,8 @@ class Worker:
             self.m.open_handoff(hid, self.run_id, eid, "entrepreneur", "clarify",
                 f"{p['channel']} question in {p['language']}: 'Which of these is closest to your situation? "
                 f"Press 1-{len(options)}.'",
-                {"options": labels, "option_ids": ids})
+                {"options": labels, "option_ids": ids,
+                 "tailored": bool(self.state.get("live", {}).get(eid, {}).get("hypotheses"))})
             self.state.setdefault("awaiting_clarify", {})[eid] = hid
             return {"active": [], "backup": ranked, "barriers": barriers, "note": "asked entrepreneur to clarify"}
         # A barrier outside her control is routed, not nudged; a reasoned exit is respected.
@@ -608,7 +679,8 @@ class Worker:
         """The <profile> section of a prompt (14 Dec 2026): facts from the records, plus constraints they told us."""
         p = self.state["profiles"][eid]
         seg = self.state["segments"][eid]["primary"]
-        goal = {"REPEAT_DECLINE": f"+{C.GOAL['target_repeat_lift_pp']} points more customers coming back",
+        # 14 Dec 2026: the keys were "REPEAT_DECLINE"/... which no path uses, so the goal never reached a prompt.
+        goal = {"LOSING_REPEAT": f"+{C.GOAL['target_repeat_lift_pp']} points more customers coming back",
                 "STAGNANT_SALES": f"+{C.GOAL['target_sales_lift_pct']}% weekly sales",
                 "DISENGAGED": "using the Eko service again"}.get(seg, "")
         return {"business": p["business_type"], "works": describe(profile_tags(p)),
@@ -1123,7 +1195,8 @@ class Worker:
                      "plan": [C.INTERVENTIONS[iv]["label"] for iv in active if iv in C.INTERVENTIONS],
                      "reasons": [C.BARRIERS[b]["label"] for b, _ in self._understood(eid)],
                      "alternatives": {iv: v["label"] for iv, v in C.INTERVENTIONS.items()
-                                      if iv not in NO_NUDGE and iv not in active}})
+                                      if iv not in NO_NUDGE and iv not in active},
+                     "options": self._offer_options(eid, active)})
                 return "WAIT"
             if h["status"] != "answered":
                 return "WAIT"
@@ -1196,7 +1269,8 @@ class Worker:
                     self.state["items"][drop]["status"] = "retired"
                     self.state["items"][drop]["retired_week"] = R
                 keys.append(self._add_item(eid, pick, "adapt", R + 1))
-                why = ("you said you could not use it" + (" without a phone in the day" if "no_phone_daytime" in
+                why = ("you said it was not working and chose it from the options offered" if resp.get("chosen")
+                       and pick in resp["chosen"] else "you said you could not use it" + (" without a phone in the day" if "no_phone_daytime" in
                        self.state.get("constraints", {}).get(eid, []) else "") if unusable
                        else "you named a new reason" if new_reasons else "you said it was not working"
                        if resp.get("working") is False else "your numbers were behind at week 2 and again at week 4")

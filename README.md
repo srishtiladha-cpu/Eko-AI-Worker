@@ -21,6 +21,33 @@ opportunity, M-Re reflective motivation, M-Au automatic motivation. IVR: interac
 (everyone assigned is counted, including people who never answered). PII: personally identifying
 information. SHG: self-help group.
 
+## Fixed on 14 Dec 2026 (later): empty week-4 replies, and a check-in that uses the context
+
+A real `python play.py P01 --gemini` game (gemini-3.5-flash-lite) showed two problems. These fixes are checked with a
+fake Gemini that answers the way the real one did: `python scenarios/test_context_and_followup.py` (22 checks). They
+have not yet been re-run against the real Gemini.
+
+1. **No more "Namaste." as a whole reply.** At the week-4 call she said "bad" and asked twice for options; Gemini's
+   reasoning said it would offer alternatives, but she heard only "Namaste." Nothing checked a reply before it was
+   shown. The likely causes (not confirmed against the real model): the output schema put `say` before `reasoning`,
+   and Gemini writes keys in the schema's order, so it chose its words before its reasoning; and the week-4 task had
+   no way to show options while still asking. Now `reasoning` comes first, and every reply is checked: an
+   empty reply, a greeting with nothing else, or the same line again is sent back to the model with the reason (up to
+   3 calls), and if it still fails the rules ask an open question or show the options instead.
+2. **Options she can pick by number.** When she asks for options, says it is not working with nothing to switch to,
+   or the model asks for them, the worker lists 2 or 3 numbered fixes that the rules allow and that fit her (for a
+   home tailor sharing her husband's phone: a paper order book and fitting day, taking orders ahead, follow-up drafts;
+   never a market-day alert). Her number becomes the new plan, and the reason that fix targets is recorded as hers
+   ("chose option 1: ..."), so the rule that a swap must target a reason she gave still holds. 0 = none of these:
+   then a field agent is asked to visit, as before.
+3. **A check-in that uses what the worker knows.** The prompt now carries all her numbers (repeat rate, sales and
+   service use, not only the one that put her on her path) and her goal (it was missing for path 1 because of a
+   wrong key). The model forms 2 or 3 hypotheses, asks open questions that test them, and may not end the call with
+   no reason after a vague "yes" before 3 questions. If it still has no reason, the keypad list is short (5 reasons,
+   the model's hypotheses first, only reasons with a fix that suits her) instead of the same 9 for everyone.
+
+The measured results are not tuned: the batch runs and saved outputs are unchanged.
+
 ## New on 14 Dec 2026: Gemini (free key), help that fits the person, a worker that remembers
 
 Plain-language write-up, with what was and was not tested: [`docs/11_gemini_personalisation_memory.md`](docs/11_gemini_personalisation_memory.md).
