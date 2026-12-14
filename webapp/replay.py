@@ -164,7 +164,7 @@ def _apply(g, h, a, conv):
         picks = [str(p) for p in (a.get("choices") or []) if str(p) in opts][:2]
         if not picks:
             raise ReplayError("No valid choice picked.")
-        _say(g, CLARIFY_Q + "\n\n" + "\n".join(f"{k}. {v}" for k, v in opts.items()))
+        _say(g, g.clarify_lead(ctx) + "\n\n" + "\n".join(f"{k}. {v}" for k, v in opts.items()))
         g.answer({"choices": picks, "channel": "keypad (you)"}, "Pressed " + " and ".join(picks))
 
     elif kind == "approval":
@@ -216,7 +216,7 @@ def _question(g, h, conv):
     elif kind == "live_confirm":
         q.update(say=_confirm_text(ctx))
     elif kind == "clarify":
-        q.update(say=CLARIFY_Q, options=ctx["options"])
+        q.update(say=g.clarify_lead(ctx), options=ctx["options"])
     elif kind == "approval":
         q.update(title=f"Voice note to you ({ctx['draft'].get('language', '')})",
                  hint="The worker wants your OK before anything reaches your customers.",

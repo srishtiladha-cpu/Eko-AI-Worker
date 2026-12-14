@@ -319,6 +319,21 @@ class Game:
         self.chat, self.chat_answers = [], []
         self.answer(resp)
 
+    # ------------------------------------------------------------------ the keypad question's first words
+    def clarify_lead(self, ctx):
+        """What the worker says before the keypad list. If she asked for help finding the reason, it answers
+        that instead of saying it did not understand her (14 Dec 2026)."""
+        from worker.llm import ASKS_FOR_HELP
+        said = next((e["text"] for e in reversed(self.events) if e["who"] == "you"), "")
+        if ctx.get("tailored"):
+            lead = "From your numbers and what you told me, it may be one of these. Which is closest to your situation?"
+        elif ASKS_FOR_HELP.search(said):
+            lead = ("Of course, let us work it out together. These are the reasons people in your situation give "
+                    "most often. Which one sounds most like you?")
+        else:
+            lead = "I am not sure I understood why. Which of these is closest to your situation?"
+        return lead + " (On a real call you would press the number on the keypad.)"
+
     # ------------------------------------------------------------------ week 4 without a model (14 Dec 2026)
     @staticmethod
     def midpoint_menu(ctx):

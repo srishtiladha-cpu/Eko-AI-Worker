@@ -174,4 +174,41 @@ try:
 except ValueError:
     check(True, "a broken tape is refused (the page starts over)")
 
+# ------------------------------------------------------------------------------------------------ 4. "help me"
+print("Asking for help: 'I don't know. Can you help me identify problems'")
+os.environ.pop("GEMINI_API_KEY", None)
+HELP = "I don't know. Can you help me identify problems"
+v = R.play("P09", [{"kind": "live_checkin", "text": HELP}], mode="offline")
+q = v["question"]
+check(q["kind"] == "clarify" and q["say"].startswith("Of course, let us work it out together"),
+      "offline: the keypad list answers her request for help, not 'I am not sure I understood why'")
+
+
+class Stub:
+    """Gemini answers to a help request: first a statement with no question, then a real open question."""
+    model, usage = "stub", {"calls": 0, "input_tokens": 0, "output_tokens": 0}
+
+    def __init__(self):
+        self.users, self.system = [], ""
+
+    def complete_json(self, system, user, schema):
+        self.users.append(user)
+        self.system = system
+        say = ("Your regular customers come back less than before." if len(self.users) == 1 else
+               "Of course, let us work it out together. Your regulars come back less often than a year ago. "
+               "Think of one regular who stopped coming: what happened the last time they came?")
+        return {"reasoning": "help her think", "hypotheses": ["care_time"], "action": "ask", "say": say,
+                "barriers": [], "summary": ""}
+
+
+from worker.llm import ClaudeBrain    # noqa: E402
+stub = Stub()
+b = ClaudeBrain(cli=stub)
+ctx = {"name": "Mithu", "path": "Path 1", "why_calling": "Fewer regulars come back.", "records": "repeat rate 20%"}
+out = b.checkin_turn(ctx, [("assistant", "Namaste Mithu. What do you think is happening?"), ("entrepreneur", HELP)])
+check("HELP THEM THINK" in stub.system, "the prompt tells the model how to answer a request for help")
+check(len(stub.users) == 2 and "asked you to help them" in stub.users[1],
+      "Gemini mode: a reply with no question to a help request is sent back to the model with the reason")
+check(out["say"].startswith("Of course") and out["say"].endswith("?"), "and the reply she hears helps her think, with an open question")
+
 print(f"\n{ok} checks passed")

@@ -112,6 +112,10 @@ ASKS_FOR_OPTIONS = re.compile(r"\b(options?|choices?|choose|pick|select|alternat
                               r"batao|bataiye)\b", re.I)
 _VAGUE = re.compile(r"^\W*(yes|yeah|yep|ya|haan|han|ha|ji|no|nahi|nahin|nope|ok|okay|maybe|not sure|don'?t know|"
                     r"i (do not|don'?t) know|pata nahi|bad|good|fine|same|nothing|hmm+|i am not sure)\W*$", re.I)
+# 14 Dec 2026: "I don't know. Can you help me identify problems" got the fixed keypad list on the live site.
+# A person who asks for help finding the reason gets help thinking it through, never a list or a goodbye.
+ASKS_FOR_HELP = re.compile(r"\b(help me|can you help|could you help|please help|madad|samjha|i (do not|don'?t) know|"
+                           r"no idea|not sure|pata nahi|identify|figure (it )?out|what do you think)\b", re.I)
 MENU_TAIL = "Say or press the number of the one you want, or 0 if none of these fit."
 
 
@@ -364,6 +368,11 @@ class ClaudeBrain:
             "they said. Do not lead them towards an answer and do not list the catalogue. A one- or two-word answer "
             "('yes', 'no', 'not sure', 'bad') is NOT a reason: follow up by asking for an example or a story "
             "(e.g. 'think of one customer who stopped coming: what happened the last time they came?'). "
+            "If they say they do not know, or ask you to help them find the problem, HELP THEM THINK: reply to "
+            "what they said (e.g. 'Of course, let us work it out together'), say in one plain sentence what "
+            "their own numbers in <records> suggest, name ONE possible reason from your top hypothesis in "
+            "everyday words, and ask an open question about a concrete recent moment that would show whether it "
+            "fits. Never answer a request for help with a list or by ending the call. "
             f"Ask at most {MAX_QUESTIONS} questions; finish earlier only once they have told you a reason in "
             f"their own words. Do not finish with no reason before you have asked {MIN_QUESTIONS_BEFORE_GIVING_UP} "
             "questions. If after that they still give no reason, finish with an empty list: the worker will then "
@@ -393,6 +402,9 @@ class ClaudeBrain:
                     return (f"you finished after {asked} question(s) without any reason in their words; "
                             "their last answer was vague, so ask an open question that tests your top hypothesis")
                 return ""
+            if ASKS_FOR_HELP.search(last_answer(history) or "") and "?" not in (out.get("say") or ""):
+                return ("they asked you to help them find the reason; help them think it through and end with "
+                        "one open question about your top hypothesis")
             if _YES_NO_QUESTION.match((out.get("say") or "").split(". ")[-1].strip()) and asked > 0:
                 return "that was a yes/no question; ask an open question (what, when, how, tell me about...)"
             return ""

@@ -213,8 +213,7 @@ def ask_you(g, h):
             st.rerun()
 
     elif kind == "clarify":
-        question = ("I am not sure I understood why. Which of these is closest to your situation? "
-                    "(On a real call you would press the number on the keypad.)")
+        question = g.clarify_lead(ctx)
         with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(question)
         opts = ctx["options"]
