@@ -1,7 +1,9 @@
-"""POST /api/checkin  {"eid": "P09", "answers": [...]}
+"""POST /api/checkin  {"eid": "P09", "answers": [...], "mode": "gemini" | "offline", "tape": [...]}
 
-The browser keeps the whole game as its list of answers and sends it every time; the server
-replays it from scratch (see webapp/replay.py) and returns what to show next. Keyword mode only.
+The browser keeps the whole game as its list of answers (and, in Gemini mode, the tape of model
+answers) and sends it every time; the server replays it from scratch (see webapp/replay.py) and
+returns what to show next. Gemini mode needs GEMINI_API_KEY in the Vercel project's environment
+variables; without it the game runs offline and the page says so.
 """
 import os
 import sys
@@ -16,7 +18,8 @@ class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             req = read_json(self)
-            send_json(self, 200, play(str(req.get("eid", "")), req.get("answers", [])))
+            send_json(self, 200, play(str(req.get("eid", "")), req.get("answers", []),
+                                      mode=str(req.get("mode", "offline")), tape=req.get("tape") or []))
         except (ReplayError, ValueError) as e:
             send_json(self, 400, {"error": str(e)[:300], "restart": True})
         except Exception as e:

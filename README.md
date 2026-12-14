@@ -145,16 +145,19 @@ and barriers outside the person's control go to the Eko team instead of being nu
 ## Try it in your browser
 
 **Live demo:** [https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/](https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/) (Streamlit Community Cloud, the main link).  
-**Backup:** [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/) (Vercel, same pages, keyword mode only).
+**Backup:** [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/) (Vercel, same pages, Gemini mode when the owner has set the key).
 
 The Streamlit app goes to sleep after some hours without visitors. If it shows a "wake up" button, click it and wait up to a minute, or use the Vercel backup, which does not sleep.
 
 - **Try a check-in:** pick a synthetic entrepreneur and answer the worker's questions in your own words, as in `play.py`.
 - **Results:** the saved results of the automatic runs below (scenarios, 200 simulated worlds, ablation, model comparison).
 
-The web version runs in the free keyword mode. Visitors are never asked for an API key. Claude mode
-appears only if the site owner adds `ANTHROPIC_API_KEY` to the app's secrets (see
-`.streamlit/secrets.toml.example`). To run the web version on your own computer:
+Both web versions use Gemini (`gemini-3.5-flash-lite`) when the site owner has set `GEMINI_API_KEY`:
+in the Streamlit app's **Secrets**, and in the Vercel project's **Environment Variables**. Visitors are
+never asked for a key. With no key, both run in offline mode and say so on the page. At the week-4
+follow-up, answering that the help is not working brings 2 or 3 numbered options that fit the person
+(and 0 = none of these), with Gemini or offline. Claude mode appears only if the site owner adds
+`ANTHROPIC_API_KEY` to the app's secrets (see `.streamlit/secrets.toml.example`). To run the web version on your own computer:
 
 ```bash
 pip install -r requirements.txt
@@ -168,7 +171,11 @@ Vercel runs short serverless functions and keeps nothing between clicks, so the 
 check-in as its list of answers and sends it with each click; the server replays the game from
 scratch (the worker is deterministic, about a second per click) and returns what to show next,
 with the same Worker activity panel as the Streamlit app (all simulated).
-Standard library only, keyword mode only: no API key and no Claude mode. `.vercelignore` keeps the
+Standard library only. Gemini mode (14 Dec 2026) calls Google's REST API with urllib
+(`worker/gemini_rest.py`); each model answer goes back to the browser on a "tape"
+(`webapp/tape.py`) and is sent again with the next click, so earlier turns are replayed, not asked
+again. The key is read from the `GEMINI_API_KEY` environment variable and never reaches the browser.
+Checks: `python scenarios/test_vercel_gemini.py` (fake Gemini server). `.vercelignore` keeps the
 Streamlit files and `requirements.txt` out of the Vercel build, so neither version affects the other.
 
 ## Run it (Python 3.10+, standard library only)

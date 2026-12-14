@@ -7,7 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-MAX_BODY = 200_000
+MAX_BODY = 2_000_000          # the Gemini tape travels with each click
 
 
 def send_json(handler, status, data):
