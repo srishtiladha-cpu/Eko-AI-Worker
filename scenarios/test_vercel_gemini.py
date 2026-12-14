@@ -211,4 +211,9 @@ check(len(stub.users) == 2 and "asked you to help them" in stub.users[1],
       "Gemini mode: a reply with no question to a help request is sent back to the model with the reason")
 check(out["say"].startswith("Of course") and out["say"].endswith("?"), "and the reply she hears helps her think, with an open question")
 
+from worker.llm import plain_words    # noqa: E402
+r = plain_words("Testing no_remote_ordering and `fear_contact` first.")
+check("no_remote_ordering" not in r and "fear_contact" not in r and "_" not in r,
+      f"the reasoning line shows plain words, not codes ({r})")
+
 print(f"\n{ok} checks passed")

@@ -31,6 +31,7 @@ import os
 
 from .game import Game, playable    # noqa: F401  (playable is re-exported for the API)
 from .tape import Tape, TapeError
+from worker.llm import plain_words
 
 MAX_TEXT = 2000
 MAX_ANSWERS = 40
@@ -201,7 +202,7 @@ def _question(g, h, conv):
                  else "Week-4 follow-up")
         return {"kind": "chat", "title": title, "info": ctx.get("progress") if kind == "live_midpoint" else None,
                 "chat": [{"who": "you" if who == "entrepreneur" else "worker", "text": t} for who, t in g.chat],
-                "reasoning": out.get("reasoning", ""), "finish": out.get("action") == "finish",
+                "reasoning": plain_words(out.get("reasoning", "")), "finish": out.get("action") == "finish",
                 "say": out.get("say", "") if out.get("action") == "finish" else "",
                 "label": f"Answer as {me}", "by": g.llm.label}
     if kind == "live_checkin":

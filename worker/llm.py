@@ -112,6 +112,23 @@ ASKS_FOR_OPTIONS = re.compile(r"\b(options?|choices?|choose|pick|select|alternat
                               r"batao|bataiye)\b", re.I)
 _VAGUE = re.compile(r"^\W*(yes|yeah|yep|ya|haan|han|ha|ji|no|nahi|nahin|nope|ok|okay|maybe|not sure|don'?t know|"
                     r"i (do not|don'?t) know|pata nahi|bad|good|fine|same|nothing|hmm+|i am not sure)\W*$", re.I)
+# 14 Dec 2026: the "Worker's reasoning" line showed catalogue ids such as no_remote_ordering. The prompts ask
+# for plain words, and plain_words() swaps any id that still slips through for its everyday label.
+def _short(label):
+    return label.split(";")[0].split(" (")[0].strip()
+
+
+def plain_words(text):
+    """Text for people: catalogue ids (reasons and kinds of help) replaced by their plain labels."""
+    text = str(text or "")
+    if "_" not in text:
+        return text
+    names = {k: _short(v["label"]).lower() for k, v in C.BARRIERS.items()}
+    names.update({k: _short(v["label"]).lower() for k, v in C.INTERVENTIONS.items() if "_" in k})
+    pat = re.compile(r"[`'\"]?\b(" + "|".join(sorted(map(re.escape, names), key=len, reverse=True)) + r")\b[`'\"]?")
+    return pat.sub(lambda m: names[m.group(1)], text)
+
+
 # 14 Dec 2026: "I don't know. Can you help me identify problems" got the fixed keypad list on the live site.
 # A person who asks for help finding the reason gets help thinking it through, never a list or a goodbye.
 ASKS_FOR_HELP = re.compile(r"\b(help me|can you help|could you help|please help|madad|samjha|i (do not|don'?t) know|"
@@ -377,7 +394,8 @@ class ClaudeBrain:
             f"their own words. Do not finish with no reason before you have asked {MIN_QUESTIONS_BEFORE_GIVING_UP} "
             "questions. If after that they still give no reason, finish with an empty list: the worker will then "
             "show a short list built from your hypotheses.\n\n"
-            "OUTPUT: JSON matching the schema. 'reasoning' FIRST: one short sentence on what you think so far and "
+            "OUTPUT: JSON matching the schema. 'reasoning' is shown to people, so write it in plain everyday words: never "
+            "a catalogue id or code (write 'no easy way to order from home', not 'no_remote_ordering'). 'reasoning' FIRST: one short sentence on what you think so far and "
             "why you ask this (shown to the person running the demo). 'hypotheses' = 2 or 3 catalogue ids, most "
             "likely first. When you finish: action='finish'; 'say' = read back in one or two plain sentences what "
             "you understood and thank them; 'barriers' = 1 to 3 ids from the catalogue that match what they SAID "
@@ -591,7 +609,8 @@ class ClaudeBrain:
             "If they are behind on their goal and the help is not being used, look for a better fit rather than "
             "more of the same. If they ask for options or choices, or you want them to choose, set "
             "action='offer_options': the worker will read out the numbered <options> itself.\n\n"
-            "OUTPUT: JSON matching the schema. 'reasoning' FIRST, one sentence. 'say' is always the complete words "
+            "OUTPUT: JSON matching the schema. 'reasoning' is shown to people, so write it in plain everyday words: never "
+            "a catalogue id or code (write 'no easy way to order from home', not 'no_remote_ordering'). 'reasoning' FIRST, one sentence. 'say' is always the complete words "
             "they will hear (a real sentence; never only a greeting). When you finish: 'working' = whether the "
             "current help seems to be working for them; 'barriers' = any NEW or clearer reasons they gave "
             "(catalogue ids, with a quote), else []; 'swap_to' = one alternative from the list that fits what they "

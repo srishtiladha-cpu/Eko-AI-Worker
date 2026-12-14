@@ -72,7 +72,8 @@ BRAIN = {"llm": None, "profile": None}
 
 def thinking(text):
     if text:
-        print(textwrap.fill(f"(worker's reasoning: {text})", 92, initial_indent="     ", subsequent_indent="      "))
+        from worker.llm import plain_words
+        print(textwrap.fill(f"(worker's reasoning: {plain_words(text)})", 92, initial_indent="     ", subsequent_indent="      "))
 
 
 def drop_to_keywords(err):
