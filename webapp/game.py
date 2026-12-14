@@ -284,7 +284,8 @@ class Game:
                     "location": f"{self.profile['location_type']}, {self.profile['state']}",
                     "language": ctx["language"], "path": ctx["path"], "why_calling": ctx["why_calling"],
                     "dropped_service": ctx.get("dropped_service"), "profile": ctx.get("profile", {}),
-                    "memory": ctx.get("memory", "")}
+                    "memory": ctx.get("memory", ""), "records": ctx.get("records", ""),
+                    "path_id": ctx.get("path_id", "")}
         return {"name": self.me, **ctx}
 
     def claude_step(self, h, reply=None):
@@ -308,10 +309,11 @@ class Game:
         chat = self.chat + [("assistant", out.get("say", ""))]      # kept in the worker's conversation memory
         if h["kind"] == "live_checkin":
             resp = {"transcript": answers, "barriers": out.get("barriers", []),
+                    "hypotheses": out.get("hypotheses", []),
                     "summary": out.get("summary", ""), "by": by, "chat": chat}
         else:
             resp = {"transcript": answers, "barriers": out.get("barriers", []),
-                    "working": out.get("working"), "swap_to": out.get("swap_to"),
+                    "working": out.get("working"), "swap_to": out.get("swap_to"), "chosen": out.get("chosen"),
                     "message_to_entrepreneur": out.get("message_to_entrepreneur", ""),
                     "summary": out.get("summary", ""), "by": by, "chat": chat}
         self.chat, self.chat_answers = [], []

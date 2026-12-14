@@ -96,7 +96,10 @@ def claude_conversation(turn, ctx, me):
             drop_to_keywords(e)
             return None, answers
         thinking(out.get("reasoning"))
-        say(f"Assistant: {out.get('say', '')}")
+        first, *rest = (out.get("say") or "").split("\n")      # a numbered list of options keeps its lines
+        say(f"Assistant: {first}")
+        for line in rest:
+            print(f"     {line}")
         if out.get("action") == "finish":
             LAST_CHAT[:] = history + [("assistant", out.get("say", ""))]
             return out, answers
@@ -123,10 +126,11 @@ def ask_you(h, me):
         c = {"name": me, "business": prof["business_type"], "location": f"{prof['location_type']}, {prof['state']}",
              "language": ctx["language"], "path": ctx["path"], "why_calling": ctx["why_calling"],
              "dropped_service": ctx.get("dropped_service"), "profile": ctx.get("profile", {}),
-             "memory": ctx.get("memory", "")}
+             "memory": ctx.get("memory", ""), "records": ctx.get("records", ""), "path_id": ctx.get("path_id", "")}
         out, answers = claude_conversation(BRAIN["llm"].checkin_turn, c, me)
         if out is not None:
             return {"transcript": " | ".join(answers), "barriers": out.get("barriers", []),
+                    "hypotheses": out.get("hypotheses", []),
                     "summary": out.get("summary", ""), "by": BRAIN["llm"].provider, "chat": list(LAST_CHAT)}
         say(f"Assistant: {ctx['opening']}")      # fallback: one open question, keyword-coded
         return {"transcript": ask("\n>> You: ").strip() or "-", "channel": "typed (you)"}
@@ -137,7 +141,7 @@ def ask_you(h, me):
             out, answers = claude_conversation(BRAIN["llm"].midpoint_turn, c, me)
             if out is not None:
                 return {"transcript": " | ".join(answers), "barriers": out.get("barriers", []),
-                        "working": out.get("working"), "swap_to": out.get("swap_to"),
+                        "working": out.get("working"), "swap_to": out.get("swap_to"), "chosen": out.get("chosen"),
                         "message_to_entrepreneur": out.get("message_to_entrepreneur", ""),
                         "summary": out.get("summary", ""), "by": BRAIN["llm"].provider, "chat": list(LAST_CHAT)}
         say("Assistant: How is the help going? Have you been able to try it? What got in the way?")
@@ -170,8 +174,9 @@ def ask_you(h, me):
             say("Assistant: Thank you for correcting me. I will ask one short question instead of guessing.")
         return {"correct": a == "y"}
     if h["kind"] == "clarify":
-        say(f"Assistant to {me}: I am not sure I understood why. Which of these is closest to your situation? "
-            "(On a real call you would press the number on the keypad.)")
+        lead = ("From your numbers and what you told me, it may be one of these. Which is closest to your situation?"
+                if ctx.get("tailored") else "I am not sure I understood why. Which of these is closest to your situation?")
+        say(f"Assistant to {me}: {lead} (On a real call you would press the number on the keypad.)")
         for k, v in ctx["options"].items():
             print(f"     {k}. {v}")
         while True:

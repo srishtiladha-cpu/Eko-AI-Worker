@@ -42,6 +42,7 @@ for real entrepreneurs (use a paid key, or Claude, for that).
 import getpass
 import json
 import os
+import re
 
 from . import config as C
 from .llm_tasks import GeminiJSON, gemini_key
@@ -51,6 +52,8 @@ DEFAULT_MODEL = "claude-opus-5-5"
 # USD per million tokens (input, output), from Anthropic's model list, Dec 2026.
 PRICES = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50)}
 MAX_QUESTIONS = 4
+MIN_QUESTIONS_BEFORE_GIVING_UP = 3   # a check-in may not end with no reason before this many questions
+MAX_REPLY_ATTEMPTS = 3         # a reply that cannot be sent (empty, only a greeting...) is asked for again
 MAX_PLAN_ATTEMPTS = 3          # first plan + up to 2 rewrites after the critic
 
 ROLE = (
@@ -72,11 +75,15 @@ def _barrier_catalogue():
                      for k, v in C.BARRIERS.items())
 
 
-def _turn_schema(extra_props=None, extra_required=()):
+def _turn_schema(extra_props=None, extra_required=(), actions=("ask", "finish"), lead_props=None):
+    # 'reasoning' comes FIRST (14 Dec 2026): Gemini writes the keys in the schema's order, so with 'say' first
+    # it chose its reply ("Namaste.") before working out what to say, and the reasoning that followed ("I will
+    # offer alternatives") never reached the person. (The likely cause in a real game; not confirmed.)
     props = {
-        "action": {"type": "string", "enum": ["ask", "finish"]},
-        "say": {"type": "string"},
         "reasoning": {"type": "string"},
+        **(lead_props or {}),
+        "action": {"type": "string", "enum": list(actions)},
+        "say": {"type": "string"},
         "summary": {"type": "string"},
         "barriers": {"type": "array", "items": {
             "type": "object",
@@ -87,8 +94,113 @@ def _turn_schema(extra_props=None, extra_required=()):
     }
     props.update(extra_props or {})
     return {"type": "object", "properties": props,
-            "required": ["action", "say", "reasoning", "summary", "barriers", *extra_required],
+            "required": ["reasoning", *(lead_props or {}), "action", "say", "summary", "barriers", *extra_required],
             "additionalProperties": False}
+
+
+# ---------------------------------------------------------------- reply guard (added 14 Dec 2026)
+# In a real Gemini game the week-4 call said only "Namaste." three times while its own reasoning said it
+# would offer alternatives. Nothing checked the reply before it was shown. Now every reply is checked: an
+# empty reply, a greeting with nothing else, or the same line again is never sent; the model is asked again
+# with the reason, and if it still fails the rules say something useful instead.
+GREETING_WORDS = {"namaste", "namaskar", "namaskaar", "namaskaram", "pranam", "hello", "hi", "hey", "ji", "dear",
+                  "good", "morning", "afternoon", "evening", "sat", "sri", "akal", "salaam", "vanakkam", "ram",
+                  "didi", "behen", "bhai", "madam", "sir", "nomoskar", "and", "thank", "thanks", "you"}
+_YES_NO_QUESTION = re.compile(r"^(do|does|did|is|are|was|were|can|could|have|has|will|would|should|shall)\b", re.I)
+ASKS_FOR_OPTIONS = re.compile(r"\b(options?|choices?|choose|pick|select|alternatives?|something else|what else|"
+                              r"other (help|things?|ideas?|ways?)|suggest\w*|give me (a )?list|vikalp|kya (kar|karu|karun)|"
+                              r"batao|bataiye)\b", re.I)
+_VAGUE = re.compile(r"^\W*(yes|yeah|yep|ya|haan|han|ha|ji|no|nahi|nahin|nope|ok|okay|maybe|not sure|don'?t know|"
+                    r"i (do not|don'?t) know|pata nahi|bad|good|fine|same|nothing|hmm+|i am not sure)\W*$", re.I)
+MENU_TAIL = "Say or press the number of the one you want, or 0 if none of these fit."
+
+
+def _norm(text):
+    return re.sub(r"[^a-z0-9ऀ-ॿ]+", " ", (text or "").lower()).strip()
+
+
+def reply_problem(say, history, name=""):
+    """'' if this reply can be sent, else why not (empty, only a greeting, or the last line repeated)."""
+    text = (say or "").strip()
+    if not text:
+        return "the 'say' field was empty"
+    names = set(_norm(name).split())
+    words = [w for w in _norm(text).split() if w not in GREETING_WORDS and w not in names]
+    if len(words) < 3:
+        return f"the 'say' field was only a greeting ({text[:40]!r}) with no question or content"
+    last = next((t for who, t in reversed(history) if who == "assistant"), "")
+    if last and _norm(last) == _norm(text):
+        return "the 'say' field repeated the last thing you said word for word"
+    return ""
+
+
+def is_vague(answer):
+    """A one- or two-word answer that gives no reason ('yes', 'bad', 'not sure')."""
+    return bool(_VAGUE.match(answer or "")) or len(_norm(answer).split()) <= 1
+
+
+def last_answer(history):
+    return next((t for who, t in reversed(history) if who != "assistant"), "")
+
+
+def asked_count(history):
+    """Questions asked so far; showing a list of options is not counted as a question."""
+    return sum(1 for who, t in history if who == "assistant" and MENU_TAIL not in t)
+
+
+def menu_text(options, lead):
+    lines = [lead] + [f"{i}. {o['label']}" for i, o in enumerate(options, 1)] + ["0. None of these", MENU_TAIL]
+    return "\n".join(lines)
+
+
+def parse_pick(answer, n):
+    """The option number(s) a person gave for a list of n options: [] if none, [0] for 'none of these'."""
+    a = (answer or "").lower()
+    words = {"first": 1, "one": 1, "pehla": 1, "second": 2, "two": 2, "doosra": 2, "dusra": 2, "third": 3,
+             "three": 3, "teesra": 3, "tisra": 3, "none": 0, "zero": 0}
+    nums = [int(x) for x in re.findall(r"\b\d\b", a)]
+    nums += [v for k, v in words.items() if re.search(rf"\b{k}\b", a)]
+    out = []
+    for x in nums:
+        if 0 <= x <= n and x not in out:
+            out.append(x)
+    return [0] if out == [0] or (0 in out and len(out) == 1) else [x for x in out if x][:2]
+
+
+# Open questions the rules ask when the model's question cannot be used, one per likely reason (the
+# model's own hypotheses pick which). They ask for a story, not a yes or no.
+HYPOTHESIS_QUESTIONS = {
+    "care_time": "On a busy day at home, when do you get time to work, and what happens to orders when home work takes over?",
+    "fear_contact": "After an order is finished, how do you usually keep in touch with that customer until they need you again?",
+    "no_remote_ordering": "When a regular customer wants something but cannot come to you, how can they reach you or place the order?",
+    "platform_competition": "Where do you think the customers who stopped coming are going now, and what do they get there?",
+    "supply_delays": "When customers have had to wait, what held up the work: materials, time, or something else?",
+    "working_capital": "Have you had to turn down or delay work because you could not buy materials? Tell me about the last time.",
+    "fear_digital_payments": "How do your customers pay you now, and what happens when someone wants to pay by phone?",
+    "doubts_new_practice": "When someone suggests a new way of working, what makes you feel it may not work for you?",
+    "shrinking_demand": "Compared with last year, is there less of this kind of work around, or are people going elsewhere for it?",
+    "no_records": "How do you keep track of what you sold and who still owes you money?",
+    "fear_trying_new": "When you think about trying a new item or price, what worries you about it?",
+    "app_confidence": "When you last used the service, what was hard about it?",
+}
+GENERIC_QUESTIONS = {
+    "LOSING_REPEAT": "Think of one regular customer who has stopped coming. What happened the last time they came to you?",
+    "STAGNANT_SALES": "Think of a good week and a slow week. What was different between them?",
+    "DISENGAGED": "Think of the last time you used the service. What happened that made you stop?",
+}
+
+
+def fallback_question(ctx, history, hypotheses=()):
+    """The rules' own open question, for when the model's reply cannot be sent."""
+    asked = " ".join(t for who, t in history if who == "assistant")
+    for b in list(hypotheses) + list(ctx.get("hypotheses") or []):
+        q = HYPOTHESIS_QUESTIONS.get(b)
+        if q and q not in asked:
+            return q
+    q = GENERIC_QUESTIONS.get(ctx.get("path_id", ""), GENERIC_QUESTIONS["LOSING_REPEAT"])
+    if q not in asked:
+        return q
+    return "Can you tell me a little more about that, with an example from the last few weeks?"
 
 
 def get_api_key(provider="claude"):
@@ -216,36 +328,91 @@ class ClaudeBrain:
             lines.append(f"{'Assistant' if who == 'assistant' else 'Entrepreneur'}: {redact(text)}")
         return "\n".join(lines) or "(the conversation has not started)"
 
+    # ------------------------------------------------------------------ reply guard
+    def _guarded_turn(self, system, user, schema, history, name, extra_check=None):
+        """Call the model for one turn; if the reply cannot be sent (see reply_problem, plus the task's own
+        extra_check), ask again saying why, up to MAX_REPLY_ATTEMPTS calls. Returns (output, problem): problem
+        is '' when the output is usable, else the last reason it was not (the caller then uses the rules)."""
+        note, out, problem = "", {}, ""
+        for _ in range(MAX_REPLY_ATTEMPTS):
+            out = self._call(system, [{"role": "user", "content": user + note}], schema)
+            problem = reply_problem(out.get("say"), history, name) or (extra_check(out) if extra_check else "")
+            if not problem:
+                return out, ""
+            self.reply_retries = getattr(self, "reply_retries", 0) + 1
+            self.reply_problems = getattr(self, "reply_problems", []) + [problem]
+            note = ("\n\n<retry>Your previous answer could not be used: " + problem + ". Write again. 'say' must "
+                    "be the complete words the person will hear: a full sentence with real content (a question, "
+                    "the options, or what you understood), not only a greeting.</retry>")
+        return out, problem
+
     # ------------------------------------------------------------------ check-in
     def checkin_turn(self, ctx, history):
-        asked = sum(1 for who, _ in history if who == "assistant")
+        asked = asked_count(history)
+        name = ctx.get("name", "")
         system = ROLE + MEMORY_NOTE + (
             "\n\nTASK: a check-in call. The worker's data shows a problem; find out WHY, in the person's own "
-            "words, so the right kind of help can be chosen. Start by greeting them by name, saying briefly what "
-            "the records show, and asking an open question. Then ask follow-up questions that build on what they "
-            "said: ask about the specific thing they mentioned (when, how often, what they tried, what would "
-            "help), not a generic list. Do not lead them towards an answer. "
-            f"Ask at most {MAX_QUESTIONS} questions in total; finish earlier once you understand the main reason "
-            "or reasons. If they keep giving vague answers, finish with what you have (an empty list is fine: the "
-            "worker will then ask a simple multiple-choice question).\n\n"
-            "OUTPUT: JSON matching the schema. When you finish: action='finish'; 'say' = read back in one or two "
-            "plain sentences what you understood and thank them; 'barriers' = 1 to 3 ids from the catalogue that "
-            "match what they SAID (not what you guess), each with confidence 0 to 1 and a short quote of their "
-            "words as evidence; 'summary' = one neutral sentence for the case file. While asking: action='ask', "
-            "'say' is your next question, barriers=[] and summary=''. Always give one short sentence of "
-            "'reasoning' saying why you are asking this or why you are finishing (shown to the person running "
-            "the demo).\n\n"
+            "words, so the right kind of help can be chosen.\n"
+            "THINK FIRST: from <profile>, <records> (their own numbers) and <memory>, form 2 or 3 hypotheses about "
+            "why (catalogue ids) and put them in 'hypotheses', most likely first. Think about what the numbers "
+            "together say for THIS business: e.g. for someone who stitches at home, fewer customers coming back "
+            "AND falling sales could mean missed ready-by dates, no easy way to re-order, or customers going to a "
+            "cheaper shop. Update the hypotheses after every answer.\n"
+            "ASKING: start by greeting them by name, saying briefly and plainly what their numbers show, and "
+            "asking an open question. Every later question must test one of your hypotheses and must be OPEN "
+            "(what, when, how, tell me about the last time...), never a yes/no question, and must build on what "
+            "they said. Do not lead them towards an answer and do not list the catalogue. A one- or two-word answer "
+            "('yes', 'no', 'not sure', 'bad') is NOT a reason: follow up by asking for an example or a story "
+            "(e.g. 'think of one customer who stopped coming: what happened the last time they came?'). "
+            f"Ask at most {MAX_QUESTIONS} questions; finish earlier only once they have told you a reason in "
+            f"their own words. Do not finish with no reason before you have asked {MIN_QUESTIONS_BEFORE_GIVING_UP} "
+            "questions. If after that they still give no reason, finish with an empty list: the worker will then "
+            "show a short list built from your hypotheses.\n\n"
+            "OUTPUT: JSON matching the schema. 'reasoning' FIRST: one short sentence on what you think so far and "
+            "why you ask this (shown to the person running the demo). 'hypotheses' = 2 or 3 catalogue ids, most "
+            "likely first. When you finish: action='finish'; 'say' = read back in one or two plain sentences what "
+            "you understood and thank them; 'barriers' = 1 to 3 ids from the catalogue that match what they SAID "
+            "(not what you guess), each with confidence 0 to 1 and a short quote of their words as evidence; "
+            "'summary' = one neutral sentence for the case file. While asking: action='ask', 'say' is your next "
+            "question (the full words, never just a greeting), barriers=[] and summary=''.\n\n"
             f"BARRIER CATALOGUE (id: meaning [COM-B code; ownership]):\n{_barrier_catalogue()}"
         )
         call = (f"Why the worker is calling: {ctx['path']}. {ctx['why_calling']}\n"
                 f"Service they stopped using (if any): {ctx.get('dropped_service') or 'none'}\n"
                 f"Questions asked so far: {asked} of {MAX_QUESTIONS}.")
-        user = sections(section("profile", profile_text(ctx)), section("memory", redact(ctx.get("memory", ""))),
+        user = sections(section("profile", profile_text(ctx)), section("records", ctx.get("records", "")),
+                        section("memory", redact(ctx.get("memory", ""))),
                         section("call", call), section("conversation", self._transcript(history)),
                         "Give your next turn.")
-        out = self._call(system, [{"role": "user", "content": user}], _turn_schema())
+        schema = _turn_schema(lead_props={"hypotheses": {"type": "array", "items": {"type": "string",
+                                                                                     "enum": list(C.BARRIERS)}}})
+
+        def extra(out):
+            if out.get("action") == "finish":
+                if not out.get("barriers") and asked < MIN_QUESTIONS_BEFORE_GIVING_UP:
+                    return (f"you finished after {asked} question(s) without any reason in their words; "
+                            "their last answer was vague, so ask an open question that tests your top hypothesis")
+                return ""
+            if _YES_NO_QUESTION.match((out.get("say") or "").split(". ")[-1].strip()) and asked > 0:
+                return "that was a yes/no question; ask an open question (what, when, how, tell me about...)"
+            return ""
+
+        out, problem = self._guarded_turn(system, user, schema, history, name, extra)
+        hyps = [h for h in out.get("hypotheses", []) if h in C.BARRIERS][:3]
+        out["hypotheses"] = hyps
+        if problem.startswith("that was a yes/no question"):
+            problem = ""                     # a closed question is a weakness, not a reason to override the model
+        if problem:
+            if out.get("action") == "finish" and out.get("barriers"):
+                out["say"] = "Thank you. Let me check I have understood you correctly."
+            else:
+                out.update({"action": "ask", "say": fallback_question(ctx, history, hyps), "barriers": [],
+                            "summary": "", "reasoning": f"(rules) the model's reply could not be used ({problem}); "
+                            "asking an open question about the most likely reason instead."})
+            out["guarded"] = problem
         if asked >= MAX_QUESTIONS and out.get("action") == "ask":
             out["action"] = "finish"          # hard cap: the rules end the call, not the model
+            out["say"] = "Thank you for your time. Let me check what I have understood."
         return out
 
     # ------------------------------------------------------------------ plan (with a critic)
@@ -357,42 +524,100 @@ class ClaudeBrain:
         return self._call(system, [{"role": "user", "content": user}], schema).get("verdicts", [])
 
     # ------------------------------------------------------------------ week-4 check-in
+    def _menu_turn(self, ctx, lead, reasoning):
+        opts = ctx.get("options") or []
+        return {"action": "ask", "say": menu_text(opts, lead), "reasoning": reasoning, "summary": "",
+                "barriers": [], "working": False, "swap_to": None, "message_to_entrepreneur": "",
+                "offered": [o["id"] for o in opts]}
+
     def midpoint_turn(self, ctx, history):
-        asked = sum(1 for who, _ in history if who == "assistant")
+        """The week-4 follow-up. 14 Dec 2026: when the person asks for options, or says it is not working and
+        the model has no fitting swap, the RULES show 2 or 3 numbered options (ctx['options'], built by the
+        worker from fixes that fit this person and are not already in use); the person's number becomes the
+        swap, and the reason that fix targets is recorded as theirs ('chose option 2: ...')."""
+        asked = asked_count(history)
+        name = ctx.get("name", "")
+        options = ctx.get("options") or []
+        answer = last_answer(history)
+        last_q = next((t for who, t in reversed(history) if who == "assistant"), "")
+        if options and MENU_TAIL in last_q and answer:          # 1. an answer to the list we showed
+            picks = parse_pick(answer, len(options))
+            if picks == [0]:
+                return {"action": "finish", "working": False, "swap_to": None, "message_to_entrepreneur": "",
+                        "say": "Thank you for telling me. None of these fit, so I will ask an Eko field agent to "
+                               "visit you and talk it through in person.",
+                        "reasoning": "(rules) she said none of the options fit, so a person should visit.",
+                        "summary": "At week 4 the help was not working and none of the offered options fitted.",
+                        "barriers": []}
+            if picks:
+                chosen = [options[i - 1] for i in picks]
+                o = chosen[0]
+                return {"action": "finish", "working": False, "swap_to": o["id"], "message_to_entrepreneur": "",
+                        "say": f"Thank you. We will switch to this: {o['label']}. I will send you the details, "
+                               "and nothing goes to your customers without your OK.",
+                        "reasoning": f"(rules) she picked option {picks[0]}, so the plan changes to it.",
+                        "summary": f"At week 4 the help was not working; she chose: {o['label']}.",
+                        "barriers": [{"id": c["reason"], "confidence": 0.8,
+                                      "evidence": f"chose option {n}: {c['label']}"} for n, c in zip(picks, chosen)],
+                        "chosen": [c["id"] for c in chosen]}
+        if options and ASKS_FOR_OPTIONS.search(answer or ""):    # 2. she asks for options: show them
+            return self._menu_turn(ctx, f"Of course, {name}. Here are some other kinds of help that suit how you "
+                                        "work. Which one would you like to try?" if name else
+                                   "Of course. Here are some other kinds of help that suit how you work.",
+                                   "(rules) she asked for options, so the worker lists the ones that fit her.")
         alts = ctx["alternatives"]
         schema = _turn_schema(
             {"working": {"type": "boolean"},
              "swap_to": {"type": "string", "enum": ["none", *alts]},
              "message_to_entrepreneur": {"type": "string"}},
-            ("working", "swap_to", "message_to_entrepreneur"))
+            ("working", "swap_to", "message_to_entrepreneur"), actions=("ask", "offer_options", "finish"))
         system = ROLE + MEMORY_NOTE + (
             "\n\nTASK: the week-4 follow-up call. Tell them, simply, how their own numbers have moved and ask how "
             "the help is going. Use <memory>: refer to what they told you at the first check-in and to the help "
-            "they agreed to. Follow up on what they say (did they try it, what got in the way). At most 3 "
-            "questions. If they are behind on their goal and the help is not being used, look for a better fit "
-            "among the alternatives rather than more of the same.\n\n"
-            "OUTPUT: JSON matching the schema. When you finish: 'working' = whether the current help seems to be "
-            "working for them; 'barriers' = any NEW or clearer reasons they gave (catalogue ids, with a quote), "
-            "else []; 'swap_to' = one alternative from the list that fits what they said and how they work, or "
-            "'none' if the current help should continue (the rules will reject a swap that does not target a "
-            "reason they gave); 'message_to_entrepreneur' = the short message for the new help if you swap, else "
-            "''; 'say' = a plain closing sentence; 'summary' = one neutral case-file sentence. While asking: "
-            "action='ask', barriers=[], swap_to='none', working=true, message_to_entrepreneur='', summary=''. "
-            "Always give one sentence of 'reasoning'.\n\n"
+            "they agreed to. Follow up on what they say: if they say it is going badly, ask an OPEN question about "
+            "what got in the way (did they try it, what happened), not a yes/no question. At most 3 questions. "
+            "If they are behind on their goal and the help is not being used, look for a better fit rather than "
+            "more of the same. If they ask for options or choices, or you want them to choose, set "
+            "action='offer_options': the worker will read out the numbered <options> itself.\n\n"
+            "OUTPUT: JSON matching the schema. 'reasoning' FIRST, one sentence. 'say' is always the complete words "
+            "they will hear (a real sentence; never only a greeting). When you finish: 'working' = whether the "
+            "current help seems to be working for them; 'barriers' = any NEW or clearer reasons they gave "
+            "(catalogue ids, with a quote), else []; 'swap_to' = one alternative from the list that fits what they "
+            "said and how they work (prefer one from <options>), or 'none' if the current help should continue "
+            "(the rules will reject a swap that does not target a reason they gave); 'message_to_entrepreneur' = "
+            "the short message for the new help if you swap, else ''; 'say' = a plain closing sentence; 'summary' "
+            "= one neutral case-file sentence. While asking or offering options: barriers=[], swap_to='none', "
+            "working=true unless they said it is not working, message_to_entrepreneur='', summary=''.\n\n"
             f"BARRIER CATALOGUE:\n{_barrier_catalogue()}"
         )
         call = (f"Progress: {ctx['progress']}\nHelp so far: {'; '.join(ctx['plan'])}\n"
-                f"Reasons on file: {'; '.join(ctx['reasons'])}\n"
+                f"Reasons on file: {'; '.join(ctx['reasons']) or 'none clear'}\n"
                 f"Alternatives the worker could switch to: {json.dumps(alts, ensure_ascii=False)}\n"
                 f"Questions asked so far: {asked} of 3.")
+        opts_txt = "\n".join(f"{i}. {o['label']} (for: {o['why']})" for i, o in enumerate(options, 1))
         user = sections(section("profile", profile_text(ctx)), section("memory", redact(ctx.get("memory", ""))),
-                        section("call", call), section("conversation", self._transcript(history)),
-                        "Give your next turn.")
-        out = self._call(system, [{"role": "user", "content": user}], schema)
-        if asked >= 3 and out.get("action") == "ask":
-            out["action"] = "finish"
+                        section("call", call), section("options", opts_txt),
+                        section("conversation", self._transcript(history)), "Give your next turn.")
+        out, problem = self._guarded_turn(system, user, schema, history, name)
         if out.get("swap_to") == "none":
             out["swap_to"] = None
+        if out.get("action") == "offer_options" or (problem and options):
+            if options:
+                return self._menu_turn(ctx, "Here are some other kinds of help that suit how you work. Which one "
+                                       "would you like to try?",
+                                       out.get("reasoning") or "(rules) offering the options that fit her.")
+            out["action"] = "ask"
+        if problem:                               # no options to offer: the rules ask what got in the way
+            out.update({"action": "ask", "say": "What got in the way when you tried it? Tell me what happened.",
+                        "reasoning": f"(rules) the model's reply could not be used ({problem}).", "guarded": problem})
+        if out.get("action") == "finish" and out.get("working") is False and not out.get("swap_to") \
+                and options and not any(MENU_TAIL in t for who, t in history if who == "assistant"):
+            # It is not working and the model has nothing to switch to: offer the options before giving up.
+            return self._menu_turn(ctx, "Thank you for telling me. Would one of these suit you better?",
+                                   "(rules) not working and no swap chosen, so the worker offers what fits her.")
+        if asked >= 3 and out.get("action") == "ask":
+            out["action"] = "finish"          # hard cap: the rules end the call
+            out["say"] = "Thank you for telling me. I will look at your plan again."
         return out
 
 
