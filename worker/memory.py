@@ -6,6 +6,10 @@
   actions      idempotent action log: the key guarantees an action is never repeated on resume
   handoffs     questions waiting for a human, with the answer once given
   checkpoints  serialized execution state so a run can resume after a crash or a human pause
+  conversation everything said with each person, in order (added 14 Dec 2026): the worker's questions,
+               their answers, approvals, declines and reasons. Redacted (phone, account, Aadhaar-like
+               numbers removed) and screened for sensitive topics before it is written. The worker
+               summarises it (agent.memory_context) and feeds the summary into every later prompt.
 """
 import json, math, os, sqlite3
 from datetime import date, datetime
@@ -28,6 +32,8 @@ CREATE TABLE IF NOT EXISTS handoffs (
   id TEXT PRIMARY KEY, run_id TEXT, entity TEXT, to_whom TEXT, kind TEXT, question TEXT,
   context TEXT, status TEXT, response TEXT, created TEXT, resolved TEXT);
 CREATE TABLE IF NOT EXISTS checkpoints (run_id TEXT PRIMARY KEY, state TEXT, ts TEXT);
+CREATE TABLE IF NOT EXISTS conversation (
+  id INTEGER PRIMARY KEY, run_id TEXT, entity TEXT, ts TEXT, step TEXT, speaker TEXT, text TEXT);
 """
 
 
@@ -46,6 +52,7 @@ class Memory:
             self.db.execute("PRAGMA journal_mode=MEMORY")
         self.db.executescript(SCHEMA)
         self.today = today
+        self.on_answer = None        # set by the worker: called with (handoff id, response) after each answer
 
     # ------------------------------------------------------------ facts
     def weight(self, source, observed_on):
@@ -136,6 +143,11 @@ class Memory:
         self.db.execute("UPDATE handoffs SET status='answered', response=?, resolved=? WHERE id=?",
                         (json.dumps(response, ensure_ascii=False), _now(), hid))
         self.db.commit()
+        if self.on_answer is not None:
+            try:
+                self.on_answer(hid, response)
+            except Exception:            # remembering must never break answering
+                pass
 
     def handoffs(self, status=None):
         q = "SELECT * FROM handoffs" + (" WHERE status=?" if status else "") + " ORDER BY created"
@@ -154,3 +166,25 @@ class Memory:
     def load_checkpoint(self, run_id):
         r = self.db.execute("SELECT state FROM checkpoints WHERE run_id=?", (run_id,)).fetchone()
         return json.loads(r["state"]) if r else None
+
+    # ------------------------------------------------------------ conversation (added 14 Dec 2026)
+    def add_turn(self, run_id, entity, step, speaker, text):
+        """Store one thing said, redacted and capped. Callers screen sensitive topics first."""
+        text = redact(str(text or "")).strip()[:600]
+        if not text:
+            return False
+        self.db.execute("INSERT INTO conversation(run_id,entity,ts,step,speaker,text) VALUES (?,?,?,?,?,?)",
+                        (run_id, entity, _now(), step, speaker, text))
+        self.db.commit()
+        return True
+
+    def has_turn(self, entity, text):
+        text = redact(str(text or "")).strip()[:600]
+        return bool(self.db.execute("SELECT 1 FROM conversation WHERE entity=? AND text=?", (entity, text)).fetchone())
+
+    def turns(self, entity=None, limit=None):
+        q, args = "SELECT * FROM conversation", []
+        if entity:
+            q += " WHERE entity=?"; args.append(entity)
+        rows = [dict(r) for r in self.db.execute(q + " ORDER BY id", args)]
+        return rows[-limit:] if limit else rows

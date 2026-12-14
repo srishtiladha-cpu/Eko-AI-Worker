@@ -8,6 +8,11 @@
                                   the rules' limits, and runs the week-4 follow-up. Needs
                                   `pip install anthropic` and your own API key (asked for at a hidden
                                   prompt, or read from ANTHROPIC_API_KEY). Without it: keyword mode.
+    python play.py P09 --gemini   Google Gemini runs the conversation AND reads your answers (free key
+                                  from aistudio.google.com/apikey in GEMINI_API_KEY, or pasted at the
+                                  prompt; `pip install google-genai`). --model=gemini-3.8-flash picks
+                                  another Gemini model.
+    python play.py P09 --llm=gemini   only the reading of your answers uses Gemini.
     python play.py P09 --llm=claude-cli
                                   Claude reads your answers (reasons, replies to "may I go ahead?",
                                   why a plan is not working) with NO API key, through Claude Code
@@ -71,14 +76,19 @@ def thinking(text):
 
 
 def drop_to_keywords(err):
-    print(f"\n   (Claude is not available: {str(err)[:160]}. Carrying on in free keyword mode.)")
+    print(f"\n   ({getattr(BRAIN['llm'], 'label', 'The model')} is not available: {str(err)[:160]}. "
+          "Carrying on in free keyword mode.)")
     BRAIN["llm"] = None
     OPTS.pop("llm", None)
+
+
+LAST_CHAT = []      # the last model-led conversation, kept in the worker's memory with the answer
 
 
 def claude_conversation(turn, ctx, me):
     """Run a model-led conversation. Returns (final turn, list of your answers) or (None, answers)."""
     history, answers = [], []
+    LAST_CHAT[:] = []
     while True:
         try:
             out = turn(ctx, history)
@@ -88,6 +98,7 @@ def claude_conversation(turn, ctx, me):
         thinking(out.get("reasoning"))
         say(f"Assistant: {out.get('say', '')}")
         if out.get("action") == "finish":
+            LAST_CHAT[:] = history + [("assistant", out.get("say", ""))]
             return out, answers
         history.append(("assistant", out.get("say", "")))
         while True:
@@ -106,16 +117,17 @@ def ask_you(h, me):
     if h["kind"] == "live_checkin" and BRAIN["llm"]:
         how = {"ivr": "IVR phone call", "whatsapp_voice": "WhatsApp voice note", "field_agent": "Eko field agent visit"}
         ch = h["question"].split(" check-in")[0]
-        say(f"CHECK-IN with {me} ({how.get(ch, ch)}, in {ctx['language']}). Claude is running the conversation; "
+        say(f"CHECK-IN with {me} ({how.get(ch, ch)}, in {ctx['language']}). {BRAIN['llm'].label} is running the conversation; "
             "answer in your own words.")
         print()
         c = {"name": me, "business": prof["business_type"], "location": f"{prof['location_type']}, {prof['state']}",
              "language": ctx["language"], "path": ctx["path"], "why_calling": ctx["why_calling"],
-             "dropped_service": ctx.get("dropped_service")}
+             "dropped_service": ctx.get("dropped_service"), "profile": ctx.get("profile", {}),
+             "memory": ctx.get("memory", "")}
         out, answers = claude_conversation(BRAIN["llm"].checkin_turn, c, me)
         if out is not None:
             return {"transcript": " | ".join(answers), "barriers": out.get("barriers", []),
-                    "summary": out.get("summary", ""), "by": "claude"}
+                    "summary": out.get("summary", ""), "by": BRAIN["llm"].provider, "chat": list(LAST_CHAT)}
         say(f"Assistant: {ctx['opening']}")      # fallback: one open question, keyword-coded
         return {"transcript": ask("\n>> You: ").strip() or "-", "channel": "typed (you)"}
     if h["kind"] == "live_midpoint":
@@ -127,7 +139,7 @@ def ask_you(h, me):
                 return {"transcript": " | ".join(answers), "barriers": out.get("barriers", []),
                         "working": out.get("working"), "swap_to": out.get("swap_to"),
                         "message_to_entrepreneur": out.get("message_to_entrepreneur", ""),
-                        "summary": out.get("summary", ""), "by": "claude"}
+                        "summary": out.get("summary", ""), "by": BRAIN["llm"].provider, "chat": list(LAST_CHAT)}
         say("Assistant: How is the help going? Have you been able to try it? What got in the way?")
         text = ask("\n>> You: ").strip()
         a = ask_choice("Is it helping so far? yes / no", ["yes", "no", "y", "n"])[0]
@@ -184,12 +196,13 @@ def ask_you(h, me):
             fb = getattr(reader, "fallbacks", 0)
             r = validate_reply(reader.run("understand_reply", {
                 "request": h["question"], "draft": d.get("text", ""), "customer_draft": d.get("customer_draft", ""),
-                "reply": text, "alternatives": [{"id": a, "label": C.INTERVENTIONS[a]["label"]} for a in alts]}), alts)
+                "reply": text, "memory": CURRENT["w"].memory_context(h["entity"]) if CURRENT.get("w") else "",
+                "alternatives": [{"id": a, "label": C.INTERVENTIONS[a]["label"]} for a in alts]}), alts)
             if getattr(reader, "fallbacks", 0) > fb:
-                print(f"   (Claude could not answer: {reader.last_error[:120]}. The offline stand-in read it instead.)")
+                print(f"   ({'Gemini' if reader.provider == 'gemini' else 'Claude'} could not answer: {reader.last_error[:120]}. The offline stand-in read it instead.)")
             by = getattr(reader, "answered_by", reader.provider)
             base = {"reply": text, "understood_by": by, "understood": r["intent"]}
-            print(f"   [how the worker read it ({'Claude' if by.startswith('claude') else 'offline stand-in'}): {r['intent']}"
+            print(f"   [how the worker read it ({'Claude' if by.startswith('claude') else 'Gemini' if by == 'gemini' else 'offline stand-in'}): {r['intent']}"
                   + (f", because: {r['reason']}" if r["reason"] else "") + "]")
             if r["intent"] == "approve":
                 return {**base, "decision": "approve"}
@@ -264,10 +277,26 @@ def main():
         print(f"   Claude reads your answers ({OPTS['live_lm'].model}, through Claude Code on this computer, no API key).")
     elif reader.replace("_", "-") == "claude-cli":
         print("   Claude Code (the `claude` command) is not installed here, so the offline stand-in reads your answers.")
+    model = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--model=")), None)
+    if "--gemini" in sys.argv:
+        # Gemini runs the conversation and reads every answer (added 14 Dec 2026).
+        try:
+            from worker.llm import GeminiBrain
+            from worker.llm_tasks import GeminiJSON, WithFallback
+            BRAIN["llm"] = GeminiBrain(model)
+            OPTS["llm"] = BRAIN["llm"]
+            OPTS["live_lm"] = WithFallback(BRAIN["llm"].cli, make_llm("mock"))   # same key, same model
+            print(f"   Gemini mode on ({BRAIN['llm'].model}). The rules still decide what is allowed.")
+        except Exception as e:
+            print(f"   Gemini mode needs `pip install google-genai` and a Gemini API key ({str(e)[:120]}). "
+                  "Using the free keyword mode instead.")
+    elif OPTS["live_lm"].provider == "gemini":
+        print(f"   Gemini reads your answers ({OPTS['live_lm'].model}).")
+    elif getattr(OPTS["live_lm"], "unavailable", "") and reader == "gemini":
+        print(f"   {OPTS['live_lm'].unavailable}: the offline stand-in reads your answers.")
     if "--claude" in sys.argv:
         try:
             from worker.llm import ClaudeBrain
-            model = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--model=")), None)
             if OPTS["live_lm"].provider == "claude-cli" and not os.environ.get("ANTHROPIC_API_KEY"):
                 BRAIN["llm"] = ClaudeBrain(cli=ClaudeCLI(model))
             else:
@@ -378,8 +407,8 @@ def main():
         f"{r['pooled_met_holdout']} holdout (p = {r['pooled_fisher_p_one_sided']}).")
     if BRAIN["llm"]:
         u = BRAIN["llm"].usage
-        say(f"Claude use this game: {u['calls']} calls, {u['input_tokens']} input and {u['output_tokens']} output "
-            f"tokens, about ${BRAIN['llm'].cost_usd():.3f} at list prices.")
+        say(f"{BRAIN['llm'].label} use this game: {u['calls']} calls, {u['input_tokens']} input and "
+            f"{u['output_tokens']} output tokens, {BRAIN['llm'].cost_note()}.")
     say(f"Everything the worker 'sent' is in {os.path.join(out_dir, RUN, 'outbox.jsonl')}. Nothing real was contacted.")
 
 

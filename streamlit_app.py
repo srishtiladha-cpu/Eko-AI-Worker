@@ -32,7 +32,12 @@ st.set_page_config(page_title="Eko Growth Worker", page_icon="🌱", layout="wid
 theme.apply()
 
 
-# ---------------------------------------------------------------- Claude mode (owner's key only)
+# ---------------------------------------------------------------- model mode (owner's key only)
+def gemini_owner_key():
+    """Gemini (added 14 Dec 2026): GEMINI_API_KEY in the environment or the app's secrets."""
+    return setting("GEMINI_API_KEY", "").strip()
+
+
 def owner_key():
     try:
         return str(st.secrets.get("ANTHROPIC_API_KEY", "")).strip()
@@ -58,10 +63,30 @@ def setting(name, default=""):
 
 
 READERS = {"mock": "Offline stand-in (built in, works everywhere; not a real language model)",
-           "claude-cli": "Claude, through Claude Code signed in on this computer (no API key)"}
+           "claude-cli": "Claude, through Claude Code signed in on this computer (no API key)",
+           "gemini": "Google Gemini (the site owner's free Gemini API key)"}
 
 
-def make_brain():
+def make_reader(reader):
+    if reader == "gemini":
+        from worker.llm_tasks import GeminiJSON, WithFallback
+        try:
+            return WithFallback(GeminiJSON(setting("EKO_GEMINI_MODEL", "") or None, api_key=gemini_owner_key()),
+                                make_llm("mock"))
+        except Exception as e:
+            st.warning(f"Gemini could not start ({str(e)[:120]}). The offline stand-in reads your answers.")
+            return make_llm("mock")
+    return make_llm(reader)
+
+
+def make_brain(reader=None):
+    if reader == "gemini" or (gemini_owner_key() and not owner_key() and not claude_cli_available()):
+        try:
+            from worker.llm import GeminiBrain
+            return GeminiBrain(setting("EKO_GEMINI_MODEL", "") or None, api_key=gemini_owner_key())
+        except Exception as e:
+            st.warning(f"Gemini mode could not start ({str(e)[:120]}). Using the free keyword mode.")
+            return None
     try:
         from worker.llm import ClaudeBrain
         if not owner_key() and claude_cli_available():
@@ -112,7 +137,7 @@ def claude_conversation(g, h):
     """Claude mode: the model decides each next question. Returns True while it is still running."""
     key = f"claude_out_{h['id']}"
     if key not in st.session_state:
-        with st.spinner("Claude is thinking..."):
+        with st.spinner(f"{g.llm.label} is thinking..."):
             st.session_state[key] = g.claude_step(h)
     out = st.session_state[key]
     if out is None:
@@ -137,7 +162,7 @@ def claude_conversation(g, h):
         return True
     reply = free_text_form(f"claude_form_{h['id']}_{len(g.chat)}", f"Answer as {g.me}")
     if reply:
-        with st.spinner("Claude is thinking..."):
+        with st.spinner(f"{g.llm.label} is thinking..."):
             st.session_state[key] = g.claude_step(h, reply)
         st.rerun()
     return True
@@ -353,7 +378,8 @@ def page_play():
         ids = [p["id"] for p in ps]
         eid = st.selectbox("Who do you want to play?", ids, index=ids.index("P09") if "P09" in ids else 0,
                            format_func=lambda k: label[k])
-        readers = ["mock"] + (["claude-cli"] if claude_cli_available() else [])
+        readers = ["mock"] + (["claude-cli"] if claude_cli_available() else []) + \
+            (["gemini"] if gemini_owner_key() else [])
         want = setting("EKO_LLM", "claude-cli").replace("_", "-")
         reader = st.radio("Who reads your answers?", readers, index=readers.index(want) if want in readers else 0,
                           format_func=READERS.get,
@@ -366,13 +392,16 @@ def page_play():
                        "reads your answers. On your own laptop: install Claude Code, run `claude` once to sign "
                        "in, then restart this app.")
         use_claude = False
-        if owner_key() or reader == "claude-cli":
-            use_claude = st.toggle("Let Claude run the whole conversation", value=False,
-                                   help="Claude decides what to ask next, codes your reasons and words the help. "
-                                        "The rules still decide what is allowed. Slower: each turn takes a few seconds.")
+        if owner_key() or reader in ("claude-cli", "gemini"):
+            who = "Gemini" if reader == "gemini" else "Claude"
+            use_claude = st.toggle(f"Let {who} run the whole conversation", value=False,
+                                   help=f"{who} decides what to ask next, codes your reasons and words the help, "
+                                        "using everything you said earlier. A reviewer step checks the help fits "
+                                        "you. The rules still decide what is allowed. Slower: each turn takes a "
+                                        "few seconds.")
         if st.button("Start the check-in", type="primary"):
             with st.spinner("The worker is reading everyone's records..."):
-                st.session_state.game = Game(eid, make_brain() if use_claude else None, reader=make_llm(reader))
+                st.session_state.game = Game(eid, make_brain(reader) if use_claude else None, reader=make_reader(reader))
             st.rerun()
         return
 
@@ -382,7 +411,7 @@ def page_play():
                     f"**So it put you on:** {g.intro['path']}")
         st.caption(f"The worker's goal: {g.intro['goal']}")
         if g.llm is not None:
-            st.caption(f"Claude mode on ({g.llm.model}). The rules still decide what is allowed.")
+            st.caption(f"{g.llm.label} mode on ({g.llm.model}). The rules still decide what is allowed.")
         st.caption(f"Your answers are read by {g.reader_name()}.")
         if g.reader.provider == "claude-cli":
             u, fb = g.reader.usage, getattr(g.reader, "fallbacks", 0)

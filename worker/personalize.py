@@ -59,3 +59,31 @@ def describe(tags):
     bits.append({"none": "no phone of their own", "shared": "shares a phone", "feature": "basic keypad phone",
                  "own_smartphone": "own smartphone"}[tags["phone"]])
     return ", ".join(bits)
+
+
+# ---------------------------------------------------------------- message check (added 14 Dec 2026)
+# The rules' half of the plan critic (llm.ClaudeBrain.plan): a model can choose a fix that suits the person
+# and still word it for someone else ("see you at the Tuesday market" to a tailor who works from home).
+_MARKET_WORDS = re.compile(r"\b(market ?days?|market|haat|mandi|bazaar|stall|cart)\b", re.I)
+_SHOP_WORDS = re.compile(r"\b(your (shop|counter|store)|shop counter)\b", re.I)
+_WHATSAPP = re.compile(r"whats ?app|video call|photo|status update", re.I)
+_DAYTIME_PHONE = re.compile(r"\b(whats ?app|call|phone|message)\b.{0,40}\b(today|morning|afternoon|during the day|daytime)\b", re.I)
+_REGULARS = re.compile(r"\b(regular customers|your regulars|customers who come back)\b", re.I)
+
+
+def message_problems(text, tags, constraints=()):
+    """'' if the message fits this person's workplace, phone and constraints, else one plain reason."""
+    text = text or ""
+    if tags["workplace"] in ("home", "visits") and _MARKET_WORDS.search(text):
+        return (f"the message talks about a market or stall ('{_MARKET_WORDS.search(text).group(0)}'), but this person "
+                + ("works from home" if tags["workplace"] == "home" else "goes to customers' homes"))
+    if tags["workplace"] == "home" and _SHOP_WORDS.search(text):
+        return "the message talks about a shop, but this person works from home"
+    if tags["phone"] in ("feature", "none") and _WHATSAPP.search(text):
+        return ("the message needs WhatsApp or photos, but this person has "
+                + ("a basic keypad phone" if tags["phone"] == "feature" else "no phone of their own"))
+    if "no_phone_daytime" in constraints and _DAYTIME_PHONE.search(text):
+        return "the message asks them to use the phone in the day, but they told us they cannot"
+    if tags["sells_to_buyer"] and _REGULARS.search(text):
+        return "the message is about regular customers, but this person sells mostly to one buyer"
+    return ""

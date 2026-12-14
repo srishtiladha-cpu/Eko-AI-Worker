@@ -20,7 +20,7 @@ from .classifiers import FallbackClassifier, LiveRulesClassifier, ModelClassifie
 from .llm_tasks import make_llm, validate_barriers, validate_diagnosis, validate_reply
 from .memory import Memory
 from .messages import render
-from .personalize import fits, profile_tags
+from .personalize import describe, fits, message_problems, profile_tags
 from .privacy import find_pii, redact
 from .simulate import World
 from .tools import Tools
@@ -102,6 +102,106 @@ class Worker:
             self.clf = RulesClassifier()
         else:
             self.clf = FallbackClassifier(ModelClassifier(self.lm), RulesClassifier())
+        # Conversation memory (added 14 Dec 2026): every answer to the worker is written to the SQLite memory
+        # (redacted), and memory_context() summarises it for the next prompt.
+        self.m.on_answer = self._remember_answer
+        self._sensitive_reader = LiveRulesClassifier()
+
+    # ================================================================ conversation memory (14 Dec 2026)
+    def _is_sensitive(self, text):
+        try:
+            return bool(set(self._sensitive_reader.predict(text)) & C.SENSITIVE_BARRIERS)
+        except Exception:
+            return False
+
+    def _remember(self, eid, step, speaker, text):
+        """Write one thing said to the conversation memory: redacted, sensitive topics replaced, no repeats."""
+        text = str(text or "").strip()
+        if not text or text == "-" or self.opt.get("no_conversation_memory"):
+            return
+        if speaker != "worker" and self._is_sensitive(text):
+            text = "[a sensitive detail about money or the account was mentioned; not stored]"
+        if self.m.has_turn(eid, text):
+            return
+        self.m.add_turn(self.run_id, eid, step, speaker, text)
+
+    def _remember_answer(self, hid, response):
+        """Called by Memory.answer_handoff: keep the question and the answer, whoever answered."""
+        h = self.m.handoff(hid)
+        if not h or not isinstance(response, dict):
+            return
+        eid, kind = h["entity"], h["kind"]
+        who = "entrepreneur" if h["to_whom"] == "entrepreneur" else h["to_whom"]
+        chat = response.get("chat")
+        if chat:                                    # a model-led conversation: every turn, in order
+            for speaker, text in chat:
+                self._remember(eid, kind, "worker" if speaker == "assistant" else "entrepreneur", text)
+            return
+        if who == "entrepreneur":
+            self._remember(eid, kind, "worker", h["question"][:240])
+        if kind == "clarify" and response.get("choices"):
+            opts = json.loads(h["context"] or "{}").get("options", {})
+            self._remember(eid, kind, who, "chose: " + "; ".join(str(opts.get(c, c)) for c in response["choices"]))
+            return
+        skip = {"barriers", "by", "chat", "summary", "understood_by", "channel"}
+        parts = []
+        for k, v in response.items():
+            if k in skip or v in (None, "", [], {}):
+                continue
+            if isinstance(v, bool):
+                v = "yes" if v else "no"
+            parts.append(v if k in ("transcript", "reply", "text", "answer") else f"{k.replace('_', ' ')}: {v}")
+        self._remember(eid, kind, who, "; ".join(str(p) for p in parts)[:500])
+
+    def memory_context(self, eid, max_turns=14, max_chars=3000):
+        """A plain summary of what the worker knows about this person, for the <memory> section of a prompt:
+        profile, reasons (with their own words), plan history, yes/no answers, progress, and the last things
+        said. Built from the SQLite memory and the run state, so it grows as the weeks go on."""
+        s = self.state
+        p = s.get("profiles", {}).get(eid)
+        if not p:
+            return ""
+        lines = [f"Profile: {p.get('business_type', '')}; {describe(profile_tags(p))}; "
+                 f"{p.get('location_type', '')}, {p.get('state', '')}; speaks {p.get('language', '')}."]
+        cons = s.get("constraints", {}).get(eid)
+        if cons:
+            lines.append("Told us they cannot: " + ", ".join(c.replace("_", " ") for c in cons) + ".")
+        seg = s.get("segments", {}).get(eid, {}).get("primary")
+        if seg in C.PATHS:
+            lines.append(f"Path: {C.PATHS[seg]['name']}.")
+        reasons = []
+        for r in sorted(self.m.related(eid, "HAS_BARRIER"), key=lambda r: -r["weight"]):
+            if r["weight"] < 0.4 or r["obj"] not in C.BARRIERS:
+                continue
+            ev = self.m.db.execute("SELECT evidence FROM facts WHERE entity=? AND key=? AND status='active' "
+                                   "ORDER BY trust DESC LIMIT 1", (eid, f"barrier:{r['obj']}")).fetchone()
+            quote = f' ("{ev["evidence"][:120]}")' if ev and ev["evidence"] and r["obj"] not in C.SENSITIVE_BARRIERS else ""
+            reasons.append(f"{C.BARRIERS[r['obj']]['label']} [{r['weight']:.2f}]{quote}")
+        if reasons:
+            lines.append("Reasons on file: " + "; ".join(reasons[:4]) + ".")
+        ns = s.get("not_suited", {}).get(eid)
+        if ns:
+            lines.append("Ruled out as unsuitable: " + "; ".join(f"{C.INTERVENTIONS[iv]['label'].split(',')[0]} ({why})"
+                                                               for iv, why in list(ns.items())[:3] if iv in C.INTERVENTIONS) + ".")
+        items = [it for it in s.get("items", {}).values() if it.get("eid") == eid and it.get("iv") in C.INTERVENTIONS]
+        if items:
+            lines.append("Help so far: " + "; ".join(
+                f"{C.INTERVENTIONS[it['iv']]['label'].split(',')[0]} (week {it.get('start_week', '?')}, {it.get('status', '?')})"
+                for it in items[-5:]) + ".")
+        for d in s.get("declines", {}).get(eid, [])[-3:]:
+            lines.append(f"Said no to {C.INTERVENTIONS.get(d['iv'], {}).get('label', d['iv']).split(',')[0]}"
+                         + (f" because: {d['reason']}" if d.get("reason") else "") + ".")
+        for wk, recs in sorted(s.get("measure", {}).get("reviews", {}).items(), key=lambda kv: int(kv[0])):
+            r = recs.get(eid)
+            if r:
+                lines.append(f"Week {wk} review: {r.get('status', '')}" + (f"; {r['sentence']}" if r.get("sentence") else "") + ".")
+        turns = self.m.turns(eid)
+        if turns:
+            lines.append(f"What was said ({len(turns)} turns stored; latest {min(len(turns), max_turns)}, oldest first):")
+            for t in turns[-max_turns:]:
+                lines.append(f"- [{t['step']}] {t['speaker']}: {t['text'][:220]}")
+        text = "\n".join(lines)
+        return text if len(text) <= max_chars else text[:max_chars - 20] + "\n[...cut for length]"
 
     # ================================================================ driver
     def run(self):
@@ -180,6 +280,9 @@ class Worker:
     def _read_note(self, n, code=True):
         """Redact, screen for injected instructions, store claims, code barriers with COM-B."""
         eid, text = n["entrepreneur_id"], n["text"]
+        if not INJECTION.search(text) and not any(self.m.has_turn(eid, part) for part in text.split(" | ")):
+            self._remember(eid, n.get("step") or n["source"],
+                           "entrepreneur" if n["source"] == "entrepreneur_interview" else n["source"], text)
         pii = find_pii(text)
         if pii:
             self.state["pii_events"] = self.state.get("pii_events", 0) + 1
@@ -382,7 +485,8 @@ class Worker:
         if h is None:
             self.m.open_handoff(hid, self.run_id, eid, "entrepreneur", "live_checkin",
                                 f"{p['channel']} check-in in {p['language']}: {C.PATHS[path]['opening']}",
-                                {**questions, "why_calling": self._why_calling(eid, path)})
+                                {**questions, "why_calling": self._why_calling(eid, path),
+                                 "profile": self._profile_for_prompt(eid), "memory": self.memory_context(eid)})
             return "WAIT"
         if h["status"] != "answered":
             return "WAIT"
@@ -391,8 +495,9 @@ class Worker:
             resp = json.loads(h["response"])
             text = resp.get("transcript", "")
             note = {"entrepreneur_id": eid, "source": "entrepreneur_interview", "date": str(self.m.today), "text": text}
-            # Privacy: the raw answer is never stored. Only the coded reasons, a short redacted
-            # quote as evidence, and the model's one-line summary (redacted) are kept.
+            # Privacy: the answer is stored only redacted (phone, account, Aadhaar-like numbers removed) and
+            # with sensitive money/account details replaced, in the conversation memory (14 Dec 2026), so
+            # later prompts can use what the person said. The coded reasons keep a short redacted quote.
             live["summary"] = redact(resp.get("summary", ""))[:400]
             if resp.get("barriers"):
                 self._read_note(note, code=False)          # still screened for PII and injected instructions
@@ -499,16 +604,42 @@ class Worker:
             self._llm_plan(eid, plan, nudges)
         return plan
 
+    def _profile_for_prompt(self, eid):
+        """The <profile> section of a prompt (14 Dec 2026): facts from the records, plus constraints they told us."""
+        p = self.state["profiles"][eid]
+        seg = self.state["segments"][eid]["primary"]
+        goal = {"REPEAT_DECLINE": f"+{C.GOAL['target_repeat_lift_pp']} points more customers coming back",
+                "STAGNANT_SALES": f"+{C.GOAL['target_sales_lift_pct']}% weekly sales",
+                "DISENGAGED": "using the Eko service again"}.get(seg, "")
+        return {"business": p["business_type"], "works": describe(profile_tags(p)),
+                "location": f"{p.get('location_type', '')}, {p.get('state', '')}", "language": p["language"],
+                "phone": p.get("device", ""), "goal": goal + (" within 8 weeks" if goal else ""),
+                "constraints": [c.replace("_", " ") for c in self.state.get("constraints", {}).get(eid, [])]}
+
+    def _plan_fit_problem(self, eid, iv, message):
+        """The rules' half of the critic: '' if this fix and its message suit the person, else why not."""
+        ok, why = self._fits(eid, iv)
+        if not ok:
+            return why
+        return message_problems(message, profile_tags(self.state["profiles"][eid]),
+                                self.state.get("constraints", {}).get(eid, ()))
+
     def _llm_plan(self, eid, plan, allowed):
         """Let the model choose among the ALLOWED fixes and word the message for this person.
         Guard-rails: only interventions the rules allow for their stated reasons; structural routing,
         permission tiers and approvals are unchanged; messages are redacted, length-capped and
-        screened; any failure falls back to the rules' plan."""
+        screened; any failure falls back to the rules' plan.
+        14 Dec 2026: the prompt now carries the full profile, the memory of every earlier step and answer,
+        and the fixes ruled out as unsuitable; and a critic (rules + a reviewer call) rejects what does not
+        fit this person and has the plan rewritten (ClaudeBrain.plan)."""
         p = self.state["profiles"][eid]
         live = self.state.get("live", {}).get(eid, {})
         ctx = {"name": p["display_name"].split(" (")[0], "business": p["business_type"],
                "language": p["language"], "path": C.PATHS[self.state["segments"][eid]["primary"]]["name"],
                "summary": live.get("summary", ""),
+               "profile": self._profile_for_prompt(eid), "memory": self.memory_context(eid),
+               "not_suited": {iv: why for iv, why in self.state.get("not_suited", {}).get(eid, {}).items()},
+               "rule_check": lambda iv, msg: self._plan_fit_problem(eid, iv, msg),
                "reasons": [{"id": b, "label": C.BARRIERS[b]["label"], "comb": C.BARRIERS[b]["comb"]}
                            for b, w in plan["barriers"] if w >= 0.4],
                "allowed": {iv: {"label": C.INTERVENTIONS[iv]["label"], "mechanism": C.INTERVENTIONS[iv]["mechanism"],
@@ -519,11 +650,17 @@ class Worker:
         except Exception as e:                       # network, auth, bad output: keep the rules' plan
             self.m.log(self.run_id, "llm_fallback", eid, {"where": "plan", "error": str(e)[:200]})
             return
+        review = getattr(self.opt["llm"], "last_review", None)
+        if review:
+            plan["critic"] = review
+            self.m.log(self.run_id, "plan_critic", eid, {"tries": review})
         chosen, texts, why = [], {}, {}
         for c in out.get("choices", [])[:2]:
             iv = c.get("intervention")
             if iv not in allowed or iv in chosen:
                 self.m.log(self.run_id, "llm_choice_rejected", eid, {"intervention": iv}); continue
+            if self._plan_fit_problem(eid, iv, c.get("message_to_entrepreneur", "")):
+                self.m.log(self.run_id, "llm_choice_rejected", eid, {"intervention": iv, "why": "does not fit"}); continue
             chosen.append(iv)
             msg = _safe_message(c.get("message_to_entrepreneur", ""))
             if msg:
@@ -535,7 +672,7 @@ class Worker:
         plan["active"] = chosen + extra
         plan["backup"] = [iv for iv in allowed if iv not in chosen]
         plan["custom_text"], plan["why_for_them"] = texts, why
-        plan["planned_by"] = "claude (within rule limits)"
+        plan["planned_by"] = f"{getattr(self.opt['llm'], 'provider', 'claude')} (within rule limits, checked by the critic)"
         self.m.log(self.run_id, "llm_plan_accepted", eid, {"chosen": chosen})
 
     def step_plan(self):
@@ -696,7 +833,7 @@ class Worker:
         if reason and not rec["concern"]:
             try:
                 r = validate_reply(lm.run("understand_reply", {
-                    "request": C.INTERVENTIONS[iv]["label"], "reply": reason,
+                    "request": C.INTERVENTIONS[iv]["label"], "reply": reason, "memory": self.memory_context(eid),
                     "alternatives": [{"id": a, "label": C.INTERVENTIONS[a]["label"]} for a in alts_all]}), alts_all)
                 rec["concern"], rec["prefer"] = r["concern"], r["prefer"]
             except Exception as e:
@@ -717,6 +854,7 @@ class Worker:
                                     "concern": rec.get("concern") or "none", "prefer": rec.get("prefer") or "none"},
                        "reasons_on_file": [{"id": b, "label": C.BARRIERS[b]["label"]} for b, _ in self._understood(eid)],
                        "already_declined": sorted(self._declined(eid)),
+                       "memory": self.memory_context(eid),
                        "allowed": {a: {"label": C.INTERVENTIONS[a]["label"], "function": C.INTERVENTIONS[a]["function"],
                                        "east": C.INTERVENTIONS[a]["east"],
                                        "needs_their_ok": C.INTERVENTIONS[a]["tier"] == "ENTREPRENEUR_APPROVAL",
@@ -981,6 +1119,7 @@ class Worker:
                 self.m.open_handoff(hid, self.run_id, eid, "entrepreneur", "live_midpoint",
                     "Week-4 check-in: how is it going?",
                     {"progress": progress, "behind_twice": behind_twice,
+                     "profile": self._profile_for_prompt(eid), "memory": self.memory_context(eid),
                      "plan": [C.INTERVENTIONS[iv]["label"] for iv in active if iv in C.INTERVENTIONS],
                      "reasons": [C.BARRIERS[b]["label"] for b, _ in self._understood(eid)],
                      "alternatives": {iv: v["label"] for iv, v in C.INTERVENTIONS.items()
@@ -1005,6 +1144,7 @@ class Worker:
             unusable = []
             if note["text"].strip():
                 payload = {"week": R, "progress": progress, "reasons_on_file": sorted(before), "answer": note["text"],
+                           "memory": self.memory_context(eid),
                            "active": [{"id": iv, "label": C.INTERVENTIONS[iv]["label"],
                                        "needs_phone": bool(C.INTERVENTIONS[iv].get("needs_phone"))}
                                       for iv in active if iv in C.INTERVENTIONS and iv not in NO_NUDGE]}
@@ -1160,7 +1300,10 @@ class Worker:
                                "needs_phone": bool(C.INTERVENTIONS[iv].get("needs_phone"))} for iv in active],
                    "reasons_on_file": on_file, "answer": answer}
         self._read_note({"entrepreneur_id": eid, "source": "entrepreneur_interview", "date": str(self.m.today),
-                         "text": answer}, code=False)           # PII and injection screening only
+                         "text": answer, "step": f"progress_check_w{w}"}, code=False)   # PII/injection screening
+        payload["memory"] = self.memory_context(eid)        # everything so far, including the answer just given
+        self.m.log(self.run_id, "memory_fed_to_prompt", eid, {"task": "diagnose_progress", "week": w,
+                                                              "memory": payload["memory"]})
         try:
             d = validate_diagnosis(self.lm.run("diagnose_progress", payload), set(active))
         except Exception as e:                                     # model down: use the offline reader
