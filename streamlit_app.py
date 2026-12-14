@@ -558,7 +558,8 @@ def page_about():
 pages = {"Try a check-in": page_play, "All 30 entrepreneurs": page_group, "Results": page_results,
          "About the prototype": page_about}
 with st.sidebar:
-    st.markdown('<div class="eko-brand">Eko<span>Growth Worker</span></div>', unsafe_allow_html=True)
+    st.markdown("## Eko")
+    st.markdown("**Growth Worker**")
     st.caption("A prototype AI worker for 30 synthetic micro-entrepreneurs. All data is synthetic.")
     choice = st.radio("Go to", list(pages), label_visibility="collapsed")
 pages[choice]()

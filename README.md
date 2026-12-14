@@ -48,8 +48,9 @@ unchanged. One renderer (`webapp/render.py`) makes the HTML for both apps, so th
    *Done after an OK* (it only suggested; a person said yes), *Passed to a person* (referred to Eko),
    *Suggested, waiting for OK* (nothing happens yet), *Not done* (declined, blocked, stopped). Icon and words, never
    colour alone.
-6. **A new look** for both apps: white paper, near-black ink, one deep teal, Libre Caslon headings and Inter text
-   (easier to read than the earlier Garamond). The worker's panel has four tabs: Why, Actions, Memory, Checks.
+6. **The look** stays the earlier warm style (cream paper, terracotta, Garamond); the new parts use the same tokens
+   (`public/trail.css`). The worker's panel has four tabs: Why, Actions, Memory, Checks. Checks for points 1 to 5,
+   on both apps, offline and with a fake Gemini: `python scenarios/test_explainability.py` (41 checks).
 
 ## Fixed on 14 Dec 2026 (later): empty week-4 replies, and a check-in that uses the context
 
