@@ -24,6 +24,7 @@ import streamlit as st
 from webapp import theme
 from webapp.game import Game, playable
 from worker.llm_tasks import ClaudeCLI, claude_cli_available, make_llm
+from worker.llm import plain_words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "outputs")
@@ -153,7 +154,7 @@ def claude_conversation(g, h):
                              avatar=":material/person:" if who == "entrepreneur" else ":material/call:"):
             st.markdown(lines_md(text))
     if out.get("reasoning"):
-        st.caption(f"Worker's reasoning: {out['reasoning']}")
+        st.caption(f"Worker's reasoning: {plain_words(out['reasoning'])}")
     if out.get("action") == "finish":
         with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(lines_md(out.get("say", "")))
