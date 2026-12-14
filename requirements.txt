@@ -1,5 +1,6 @@
 # The terminal prototype (run_all.sh, play.py, cli.py) needs only Python 3.10+: nothing to install.
-# These are for the web version (streamlit run streamlit_app.py) and the optional Claude mode.
+# These are for the web version (streamlit run streamlit_app.py) and the optional Claude / Gemini modes.
 streamlit>=1.40
 pandas
 anthropic
+google-genai          # optional: Gemini mode (free key from aistudio.google.com/apikey)

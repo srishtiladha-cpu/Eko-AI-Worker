@@ -1,4 +1,4 @@
-# Eko Growth Worker: an Autonomous AI Worker prototype (version 2, 6 Dec 2026; updated 11 Dec 2026)
+# Eko Growth Worker: an Autonomous AI Worker prototype (version 2, 6 Dec 2026; updated 14 Dec 2026)
 
 **Try it live:** [https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/](https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/) · backup: [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/)
 
@@ -20,6 +20,67 @@ opportunity, M-Re reflective motivation, M-Au automatic motivation. IVR: interac
 (the change in the treated group minus the change in the holdout group). ITT: intention to treat
 (everyone assigned is counted, including people who never answered). PII: personally identifying
 information. SHG: self-help group.
+
+## New on 14 Dec 2026: Gemini (free key), help that fits the person, a worker that remembers
+
+Plain-language write-up, with what was and was not tested: [`docs/11_gemini_personalisation_memory.md`](docs/11_gemini_personalisation_memory.md).
+
+1. **Gemini as the language model.** Every model step (the conversation, reading reasons, reading replies, choosing a
+   fix after a no, diagnosing a stalled plan) can now run on Google Gemini with a free key. Rate limits on the free
+   tier are retried with growing waits; a used-up daily quota hands over to the offline stand-in and says so. Claude
+   and the free keyword mode work as before. Setup: [Use Gemini](#use-gemini-free-api-key) below.
+2. **Help that fits the person, checked twice.** Every prompt now has a role, the task, an output schema, and the
+   context in labelled sections: the person's profile, the memory of earlier steps, and this conversation. After the
+   model proposes help, a critic checks it: first the rules (no market or stall for someone who works from home, no
+   WhatsApp for a keypad phone...), then a strict reviewer call. Anything that does not fit is sent back with the
+   reason and rewritten.
+3. **A worker that remembers.** Everything said with each person (the worker's questions, their answers, yes or no and
+   why) is stored, redacted, in a new `conversation` table of the SQLite memory. A summary goes into every later
+   prompt, so the plan, the week-4 call and the re-planning all see what the person said before.
+4. **Re-planning shows its memory.** `outputs/replan_demo.md` now shows the memory the week-4 diagnosis received, next
+   to the plan before and after and the reason. Checks: `python scenarios/test_gemini_and_memory.py` (25 checks, with a
+   fake Gemini: no real Gemini answer has been seen yet, because no key was available).
+
+### Use Gemini (free API key)
+
+1. Get a key: sign in at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and press **Create API key**.
+2. `pip install google-genai`
+3. Set the key as `GEMINI_API_KEY` (macOS/Linux: `export GEMINI_API_KEY="..."`; PowerShell: `$env:GEMINI_API_KEY="..."`).
+   If it is not set, `play.py --gemini` asks for it at a hidden prompt. The key is kept in memory only.
+4. Run:
+
+```bash
+python play.py P01 --gemini                              # Gemini runs the conversation and reads your answers
+python play.py P01 --llm=gemini                          # only the reading of your answers uses Gemini
+python scenarios/compare_classifiers.py --llm gemini     # Gemini vs keyword rules vs naive Bayes (~100 calls)
+python scenarios/replan_demo.py --llm gemini             # the re-planning demo, Gemini reading her answers
+```
+
+* Web version: add `GEMINI_API_KEY = "..."` to `.streamlit/secrets.toml` (laptop) or the app's secrets (Streamlit
+  Cloud); pick "Google Gemini" under "Who reads your answers?" and switch on "Let Gemini run the whole conversation".
+* Model: `gemini-3.5-flash-lite` by default (free tier, roomiest free quota). Set `GEMINI_MODEL=gemini-3.8-flash`
+  (or `--model=gemini-3.8-flash`) for the bigger model, which allows far fewer free requests a day. Your exact limits
+  are shown in AI Studio.
+* With both `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` set, Claude is used unless you pass `--gemini` or set `EKO_LLM=gemini`.
+* Privacy: numbers are removed before sending, but Google's free tier may use what is sent to improve its products
+  and asks for no personal information. Fine for the synthetic people here; use a paid key for real entrepreneurs.
+
+## New on 12 Dec 2026: replies are understood, a "no" is respected, Claude with no API key
+
+Plain-language write-up: [`docs/09_replies_and_claude_without_key.md`](docs/09_replies_and_claude_without_key.md).
+Step-by-step for your own laptop: [`docs/10_run_on_your_laptop.md`](docs/10_run_on_your_laptop.md). Quick check that Claude really answers: `python check_claude.py`.
+
+1. **Answer in your own words.** When the worker asks "may I go ahead?", you can type a normal reply ("this
+   doesn't seem strong enough", "haan theek hai", "send it but say ..."). A language model reads it as yes, no
+   (and why), yes with your own wording, a question, or unclear. Only a clear yes lets anything go out.
+2. **A no is respected.** Before, a no stopped that one message, the reason was never read, and at week 4 the same
+   idea could come back. Now the no is final, the reason is read, and the worker offers a different fix that answers
+   it (and asks first). After two no's, or when nothing else fits, it asks an Eko field agent to talk with the person.
+3. **Claude with no API key.** `EKO_LLM=claude-cli` (or `python play.py P09 --llm=claude-cli`, or the choice on the
+   Streamlit page) uses Claude through Claude Code signed in on your computer (`claude -p`). It works where Claude
+   Code is installed and signed in, so on your laptop, not on Streamlit Cloud or Vercel. If Claude cannot answer,
+   the offline stand-in does and the page says so. Checks: `python scenarios/test_replies.py` (47 checks, using a
+   fake `claude` program; see the write-up for what was and was not run against real Claude).
 
 ## New on 11 Dec 2026: personal fixes, a language-model reader, re-planning
 
@@ -170,6 +231,8 @@ python scenarios/compare_models.py --llm                       # Claude Haiku 5.
 python scenarios/compare_models.py --llm --model claude-sonnet-5-5
 ```
 
+Or, free, with Gemini (see [Use Gemini](#use-gemini-free-api-key)): `python scenarios/compare_classifiers.py --llm gemini`.
+
 Interview text is redacted (phone and account numbers removed) before it is sent.
 
 ## What is where
@@ -178,21 +241,21 @@ Interview text is redacted (phone and account numbers removed) before it is sent
 |---|---|
 | `worker/config.py` | Goal, segments, barriers, interventions (with behavioural mechanism), permissions, source trust, **all labelled assumptions** |
 | `worker/agent.py` | The worker: ingest, reconcile, segment, holdout, plan, execute, measure, report. Checkpointed at every step |
-| `worker/memory.py` | One SQLite file: facts with source/trust/decay, relationship graph, episode log, idempotent action log, handoffs, checkpoints |
+| `worker/memory.py` | One SQLite file: facts with source/trust/decay, relationship graph, episode log, idempotent action log, handoffs, checkpoints, and the conversation with each person (redacted) |
 | `worker/tools.py` | Permission guard (default deny), retries, channel fallback (WhatsApp voice note or IVR, then SMS, then field-agent queue), simulated crash |
 | `worker/privacy.py` | PII redaction before anything is stored or sent to a model |
-| `worker/llm.py` | Optional Claude mode for `play.py`: conversation, coding, plan wording, week-4 follow-up. The rules in `agent.py` check everything it returns |
+| `worker/llm.py` | Optional model-led mode (Claude or Gemini) for `play.py` and the web page: conversation, coding, plan wording with a critic that rejects help that does not fit, week-4 follow-up. Prompts carry the profile and the memory. The rules in `agent.py` check everything it returns |
 | `worker/classifiers.py` | Barrier extraction: keyword rules, naive Bayes, hybrid, LLM (optional), and `ModelClassifier` / `FallbackClassifier` (language-model layer first, keywords as fallback) |
-| `worker/llm_tasks.py` | The language-model layer: one interface, back ends `mock` (offline stand-in, default), `claude` (Haiku 5.5), `openai` (gpt-4.1-mini); fixed answer formats; the rules' checks on every answer |
+| `worker/llm_tasks.py` | The language-model layer: one interface, back ends `mock` (offline stand-in, default), `claude-cli` (Claude through Claude Code on this computer, no API key), `claude` (Haiku 5.5, API key), `openai` (gpt-4.1-mini), `gemini` (free key; retries on rate limits); tasks: read reasons, diagnose a stalled plan, read a reply to "may I go ahead?", choose a fix after a no; the rules' checks on every answer |
 | `worker/mock_llm.py` | The offline stand-in: reads ideas per sentence, handles negation, diagnoses why a plan is behind. Not a real model |
-| `worker/personalize.py` | Who the person is (workplace, made to order, phone) from their records, and whether a fix suits them |
+| `worker/personalize.py` | Who the person is (workplace, made to order, phone) from their records, whether a fix suits them, and whether a message's wording fits them |
 | `worker/simulate.py` | The simulated world. Holds the hidden ground truth the worker never sees. Effect sizes are in `config.EFFECTS` |
 | `worker/humans.py` | Simulated entrepreneur and Eko-team responses for reproducible scenarios |
 | `scenarios/` | Scenario runner, model comparison, 200 simulated worlds with sensitivity sweeps, ablation |
 | `data/personas.csv` | The 30-person mix (15 women, 15 men), exported from the persona spreadsheet |
 | `play.py` | Interactive mode: you play one entrepreneur and type the answers |
 | `streamlit_app.py`, `webapp/game.py` | Web version: the same interactive game and the saved results as a web page |
-| `docs/` | 01 design, 02 architecture, 03 evaluation report, 06 demo video script (version 2, 7 Dec); 07 interactive-mode review; 08 personal fixes, language-model layer and re-planning (11 Dec). 04 learning note and 05 contribution note are Srishti's to write |
+| `docs/` | 01 design, 02 architecture, 03 evaluation report, 06 demo video script (version 2, 7 Dec); 07 interactive-mode review; 08 personal fixes, language-model layer and re-planning (11 Dec); 09 replies and Claude without a key, 10 run on your laptop (12 Dec); 11 Gemini, the plan critic and conversation memory (14 Dec). 04 learning note and 05 contribution note are Srishti's to write |
 
 ## Headline results (from `outputs/`, rerun 11 Dec 2026)
 

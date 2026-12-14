@@ -165,7 +165,8 @@ function questionHtml(q, me) {
       `</div><div class="row"><div><button class="primary" id="send">Send</button></div></div>`;
   } else if (q.kind === "approval") {
     h += `<label class="lbl">Your answer</label><div class="radios">
-      <label><input type="radio" name="ch" value="approve" checked> Approve</label>
+      <label><input type="radio" name="ch" value="reply" checked> Answer in my own words</label>
+      <label><input type="radio" name="ch" value="approve"> Approve</label>
       <label><input type="radio" name="ch" value="edit"> Approve with my own wording</label>
       <label><input type="radio" name="ch" value="decline"> Decline</label></div>
       <div id="extra"></div><div class="row"><div><button class="primary" id="send">Send answer</button></div></div>`;
@@ -225,11 +226,14 @@ function wireQuestion(q) {
     const choice = () => document.querySelector("input[name=ch]:checked").value;
     const draw = () => {
       const c = choice();
-      extra.innerHTML = c === "edit" ? `<label class="lbl" for="t">Type the message you want to send instead</label><textarea id="t"></textarea>`
+      extra.innerHTML = c === "reply" ? `<label class="lbl" for="t">Your reply (for example: yes / no, because ... / send it, but say ...)</label><input type="text" id="t"><p class="caption">Read by the offline stand-in on this site. Only a clear yes lets anything go out.</p>`
+        : c === "edit" ? `<label class="lbl" for="t">Type the message you want to send instead</label><textarea id="t"></textarea>`
         : c === "decline" ? `<label class="lbl" for="t">Why not? (one line)</label><input type="text" id="t">` : "";
     };
     document.querySelectorAll("input[name=ch]").forEach((r) => (r.onchange = draw));
-    btn("send", () => send({ kind: q.kind, choice: choice(), text: val("t") }));
+    draw();
+    btn("send", () => (choice() === "reply" && !val("t")) ? warn("Please type a reply, even a short one.")
+      : send({ kind: q.kind, choice: choice(), text: val("t") }));
   } else if (q.kind === "live_midpoint") {
     btn("send", () => send({ kind: q.kind, text: val("t"), working: document.querySelector("input[name=w]:checked").value === "yes" }));
   }
