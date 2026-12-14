@@ -13,6 +13,7 @@ python3 scenarios/test_new_features.py     # quick checks for personalisation, t
 python3 scenarios/test_replies.py         # replies understood, a no respected, Claude Code plumbing (fake claude)
 python3 scenarios/test_gemini_and_memory.py   # Gemini back end (fake client), plan critic, conversation memory
 python3 scenarios/test_context_and_followup.py   # week-4 replies never empty or greeting-only; options; check-in uses all her numbers
+python3 scenarios/test_explainability.py   # points 1-5: trail, COM-B link, all 30, memory, who acted (both apps)
 python3 scenarios/test_vercel_gemini.py   # Vercel: Gemini mode (fake server), the model-answer tape, week-4 options offline
 python3 scenarios/many_worlds.py   # 200 simulated runs + sensitivity sweeps (about 75 s)
 python3 scenarios/ablation.py
