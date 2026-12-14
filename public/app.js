@@ -99,13 +99,13 @@ function personCtx(intro, week) {
 }
 // Undo: every answer can be taken back for a few seconds (the server replays the game from the answers).
 let undoTimer = null;
-function toast(text, onUndo) {
+function toast(text, onUndo, ms = 7000) {
   const t = document.getElementById("toast");
   clearTimeout(undoTimer);
   t.innerHTML = `<span>${esc(text)}</span>` + (onUndo ? `<button type="button" id="undo">Undo</button>` : "");
   t.hidden = false;
   if (onUndo) document.getElementById("undo").onclick = () => { t.hidden = true; onUndo(); };
-  undoTimer = setTimeout(() => (t.hidden = true), 7000);
+  undoTimer = setTimeout(() => (t.hidden = true), ms);
 }
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
@@ -118,6 +118,7 @@ async function api(path, body) {
 const loadGame = () => { try { return JSON.parse(sessionStorage.getItem(KEY)); } catch { return null; } };
 const saveGame = (g) => g ? sessionStorage.setItem(KEY, JSON.stringify(g)) : sessionStorage.removeItem(KEY);
 const AV = { worker: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>', plan: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>', you: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>' };
+const eko = (t) => String(t ?? "").replace(/\*\*Assistant:\*\*/g, "**Eko:**");
 function bubble(who, html) {
   return `<div class="msg ${who === "you" ? "you" : ""}"><div class="av">${AV[who] || AV.worker}</div><div class="bubble">${html}</div></div>`;
 }
@@ -164,11 +165,18 @@ async function pagePlay() {
 }
 
 function showError(head, e) {
-  $main.innerHTML = head + `<div class="alert warn">${esc(e.message)}${e.restart ? "<br>This saved game no longer fits, so please start again." : ""}</div>
-    <button class="primary" id="again">Start over</button>`;
+  const g = loadGame(), canBack = g && g.answers && g.answers.length;
+  $main.innerHTML = head + `<div class="alert warn">${esc(e.message)}${e.restart ? "<br>This saved game could not be replayed." : ""}</div>
+    <div class="row">${canBack ? `<button class="primary" id="back1">Go back one step</button>` : ""}<button ${canBack ? "" : 'class="primary"'} id="again">Start over</button></div>`;
   document.getElementById("again").onclick = restart;
+  const b = document.getElementById("back1");
+  if (b) b.onclick = () => { saveGame({ ...g, answers: g.answers.slice(0, -1) }); view = null; pagePlay(); };
 }
-function restart() { saveGame(null); view = null; pagePlay(); }
+function restart() {
+  const old = loadGame();
+  saveGame(null); view = null; prevActivity = null; pagePlay();
+  if (old) toast("Started over.", () => { saveGame(old); view = null; pagePlay(); }, 10000);
+}
 function keepTape(game, v) { if (v.tape) { game.tape = v.tape; saveGame(game); } }
 
 // What the headline says for each kind of question: the next step, in plain words.
@@ -192,14 +200,22 @@ function renderGame(head, v) {
   const past = v.events.filter((e) => e.text);
   if (past.length) {
     html += `<section class="history" aria-labelledby="hist-h"><h2 id="hist-h">The conversation so far</h2>`;
-    for (const e of past) html += e.who === "note" ? `<div class="note">${md(e.text)}</div>` : bubble(e.who, md(e.text));
+    for (const e of past) html += e.who === "note" ? `<div class="note">${md(e.text)}</div>` : bubble(e.who, md(eko(e.text)));
     html += `</section>`;
   }
   html += `<div class="restart-row"><button type="button" class="quiet" id="over">Start over with someone else</button></div></section>`;
   html += v.activity ? activityHtml(v.activity, intro, v) : "";
+  const keep = document.querySelector(".activity")?.scrollTop || 0;
   $main.innerHTML = html + `</div>`;
+  const panel = document.querySelector(".activity");
+  if (panel) panel.scrollTop = keep;
   document.getElementById("over").onclick = restart;
   wireTabs();
+  markChanges(v.activity);
+  announce(v.finished ? "All 8 weeks are done. Your result is shown." : (q.say || "").replace(/\*\*Assistant:\*\*/g, "Eko:").replace(/[*_`#>]/g, "").slice(0, 300));
+  const first = v.finished ? document.querySelector(".done") : document.querySelector(".ask textarea, .ask input[type=text], .ask .choices input, .ask button.primary, .ask .wbtn");
+  if (first && prevKey) { first.focus({ preventScroll: true }); document.querySelector(".lead-row").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  prevKey = `${v.eid}:${v._n}`;
   const why = document.getElementById("whythis");
   if (why) why.onclick = () => showTab("why", true);
   if (v.finished) wireResult(v); else wireQuestion(q);
@@ -212,20 +228,20 @@ function questionHtml(q, me) {
     `<button type="button" class="link" id="whythis">Why this?</button></div>`;
   if (q.info) h += `<div class="alert">${inline(q.info)}</div>`;
   if (q.kind === "chat") {
-    for (const c of q.chat) h += bubble(c.who, md(c.text));
+    for (const c of q.chat) h += bubble(c.who, md(eko(c.text)));
     if (q.reasoning) h += `<p class="why-note">Eko's reasoning: ${esc(q.reasoning)}</p>`;
-    if (q.finish) h += `<div class="say">${md(q.say)}</div><div class="row"><button class="primary" id="cont">Continue</button></div>`;
-    else h += `<label class="lbl" for="t">${esc(q.label)}</label><textarea id="t"></textarea><div class="row"><button class="primary" id="send">Send</button></div>`;
+    if (q.finish) h += `<div class="say">${md(eko(q.say))}</div><div class="row"><button class="primary" id="cont">Continue</button></div>`;
+    else h += `<label class="lbl" for="t">${esc(q.label)}</label><textarea id="t"></textarea><div class="row"><button class="primary" id="send">Send</button><span class="caption">or Ctrl + Enter</span></div>`;
     return h + `<div id="err"></div></article>`;
   }
-  h += `<div class="say">${md(q.say)}</div>`;
+  h += `<div class="say">${md(eko(q.say))}</div>`;
   if (q.hint && (q.kind === "live_checkin" || q.kind === "approval")) h += `<p class="caption">${inline(q.hint)}</p>`;
   if (q.kind === "live_checkin") {
-    h += `<label class="lbl" for="t">${esc(q.label)}</label><textarea id="t" placeholder="Answer in your own words"></textarea><div class="row"><button class="primary" id="send">Send</button></div>`;
+    h += `<label class="lbl" for="t">${esc(q.label)}</label><textarea id="t" placeholder="Answer in your own words"></textarea><div class="row"><button class="primary" id="send">Send</button><span class="caption">or Ctrl + Enter</span></div>`;
   } else if (q.kind === "live_confirm") {
     h += `<div class="row"><button class="primary" id="yes">Yes, that's right</button><button id="no">No, that's wrong</button></div>`;
   } else if (q.kind === "clarify") {
-    h += `<label class="lbl">Pick one or two</label><div class="choices">` +
+    h += `<label class="lbl">Pick up to two <span class="caption" id="cnt">0 of 2 picked</span></label><div class="choices">` +
       Object.entries(q.options).sort(([a], [b]) => (a === "0") - (b === "0") || a.localeCompare(b, undefined, { numeric: true })).map(([k, t]) => `<label><input type="checkbox" value="${esc(k)}"> ${esc(k)}. ${esc(t)}</label>`).join("") +
       `</div><div class="row"><button class="primary" id="send">Send</button></div>`;
   } else if (q.kind === "approval") {
@@ -235,22 +251,27 @@ function questionHtml(q, me) {
       <button type="button" class="quiet" data-ch="reply">Reply in my own words</button></div><div id="extra"></div>`;
   } else if (q.kind === "live_midpoint") {
     h += `<label class="lbl" id="w-l">Is it helping so far?</label><div class="row" role="group" aria-labelledby="w-l" style="margin-top:0">
-      <button type="button" class="wbtn" data-w="yes" aria-pressed="true">Yes</button><button type="button" class="wbtn" data-w="no" aria-pressed="false">No</button></div>
+      <button type="button" class="wbtn" data-w="yes" aria-pressed="false">Yes</button><button type="button" class="wbtn" data-w="no" aria-pressed="false">No</button></div>
       <label class="lbl" for="t">${esc(q.label)}</label><textarea id="t"></textarea>
       <div id="menu"></div>
-      <div class="row"><button class="primary" id="send">Send</button></div>`;
+      <div class="row"><button class="primary" id="send" disabled>Send</button><span class="caption" id="pickfirst">Pick Yes or No first</span></div>`;
   }
   return h + `<div id="err"></div></article>`;
 }
 
-function warn(text) { document.getElementById("err").innerHTML = `<div class="alert warn">${esc(text)}</div>`; }
+function warn(text) { document.getElementById("err").innerHTML = `<div class="alert warn" role="alert">${esc(text)}</div>`; }
 
 async function send(answer) {
   if (busy) return;
   busy = true;
-  document.querySelectorAll(".ask button").forEach((b) => (b.disabled = true));
+  document.querySelectorAll(".ask button, .ask textarea, .ask input").forEach((b) => (b.disabled = true));
   const game = loadGame();
-  document.getElementById("err").innerHTML = `<div class="spinner">${game.mode === "gemini" ? "Gemini is thinking..." : "The worker is carrying on..."}</div>`;
+  const said = answer.text || (answer.choice === "approve" ? "Approve" : answer.choice === "decline" ? "Decline" : answer.correct === true ? "Yes, that's right"
+    : answer.correct === false ? "No, that's wrong" : answer.choices ? `Picked ${answer.choices.join(" and ")}` : "");
+  document.getElementById("err").innerHTML = (said ? bubble("you", `<p>${esc(said)}</p>`) : "") +
+    `<div class="msg"><div class="av">${AV.worker}</div><div class="bubble typing" aria-label="Eko is replying"><i></i><i></i><i></i></div></div>
+     <p class="caption" id="slow" hidden>Still working. With Gemini this can take up to 20 seconds.</p>`;
+  const slow = setTimeout(() => { const el = document.getElementById("slow"); if (el) el.hidden = false; }, 8000);
   const before = JSON.parse(JSON.stringify(game));
   const next = { eid: game.eid, answers: [...game.answers, answer], mode: game.mode || "offline", tape: game.tape || [] };
   try {
@@ -258,21 +279,24 @@ async function send(answer) {
     view._n = next.answers.length;
     if (view.tape) next.tape = view.tape;
     saveGame(next);
-    busy = false;
+    busy = false; clearTimeout(slow);
     pagePlay();
-    window.scrollTo({ top: 0, behavior: "smooth" });
     // The game is replayed from the saved answers (and the model tape), so putting the old state back undoes the answer exactly.
     toast(answer.choice === "approve" ? "Approved. Eko carried on." : answer.choice === "decline" ? "Declined." : "Answer sent.",
       () => { saveGame(before); view = null; pagePlay(); });
   } catch (e) {
-    busy = false;
-    document.querySelectorAll(".ask button").forEach((b) => (b.disabled = false));
+    busy = false; clearTimeout(slow);
+    document.querySelectorAll(".ask button, .ask textarea, .ask input").forEach((b) => (b.disabled = false));
     if (e.restart) return showError("", e);
-    warn(e.message + " Please try again.");
+    warn(e.message + " Your answer is still in the box: press Send to try again.");
   }
 }
 
 function wireQuestion(q) {
+  // Ctrl/Cmd + Enter sends from any answer box.
+  document.querySelector(".ask").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { const b = document.getElementById("go") || document.getElementById("send"); if (b && !b.disabled) { ev.preventDefault(); b.click(); } }
+  });
   const val = (id) => (document.getElementById(id)?.value || "").trim();
   const btn = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
   if (q.kind === "live_checkin") {
@@ -285,6 +309,7 @@ function wireQuestion(q) {
     boxes.forEach((b) => (b.onchange = () => {
       const n = boxes.filter((x) => x.checked).length;
       boxes.forEach((x) => (x.disabled = !x.checked && n >= 2));
+      document.getElementById("cnt").textContent = `${n} of 2 picked`;
     }));
     btn("send", () => {
       const picks = boxes.filter((b) => b.checked).map((b) => b.value);
@@ -314,7 +339,7 @@ function wireQuestion(q) {
     btn("cont", () => send({ kind: "chat_continue" }));
     btn("send", () => val("t") ? send({ kind: "chat", text: val("t") }) : warn("Please type an answer, even a short one."));
   } else if (q.kind === "live_midpoint") {
-    const working = () => document.querySelector(".wbtn[aria-pressed=true]").dataset.w === "yes";
+    const working = () => { const b = document.querySelector(".wbtn[aria-pressed=true]"); return !b || b.dataset.w === "yes"; };
     const menu = document.getElementById("menu");
     const opts = Object.entries(q.options || {});
     const draw = () => {
@@ -322,10 +347,12 @@ function wireQuestion(q) {
       menu.innerHTML = !working() && opts.length ? `<p class="lbl">Thank you for telling me. Would one of these suit you better?</p>` +
         `<div class="radios">` + opts.map(([k, t]) => `<label><input type="radio" name="pick" value="${esc(k)}"> ${esc(k)}. ${esc(t)}</label>`).join("") +
         `<label><input type="radio" name="pick" value="0"> 0. None of these</label></div>
-        <p class="caption">On a real call you would say or press the number. Leave it empty and the worker chooses for you.</p>` : "";
+        <p class="caption">On a real call you would say or press the number. Leave it empty and Eko chooses for you.</p>` : "";
     };
     document.querySelectorAll(".wbtn").forEach((b) => (b.onclick = () => {
       document.querySelectorAll(".wbtn").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      document.getElementById("send").disabled = false;
+      document.getElementById("pickfirst").hidden = true;
       draw();
     }));
     draw();
@@ -345,29 +372,46 @@ const none = `<p class="caption">None yet.</p>`;
 // 14 Dec 2026: four tabs, the same as the Streamlit page. The HTML for Why, What it did and Memory is made on
 // the server by webapp/render.py, which the Streamlit app uses too.
 let panelTab = "why";
+let prevActivity = null, prevKey = "";
+function announce(text) { const r = document.getElementById("sr"); if (r) { r.textContent = ""; setTimeout(() => (r.textContent = text), 50); } }
+// Mark the tabs whose content changed since the last turn ("New", not colour alone) and say so under the question.
+function markChanges(a) {
+  if (!a) return;
+  const sig = { why: (a.html && a.html.why || "").length, did: a.actions ? a.actions.length : 0, memory: (a.html && a.html.memory || "").length, safe: a.checks.length };
+  const old = prevActivity;
+  prevActivity = sig;
+  if (!old) return;
+  const changed = Object.keys(sig).filter((k) => sig[k] !== old[k]);
+  changed.forEach((k) => { const b = document.getElementById(`tab-${k}`); if (b) { b.classList.add("new"); b.insertAdjacentHTML("afterbegin", `<span class="newdot" aria-hidden="true"></span>`); b.insertAdjacentHTML("beforeend", `<span class="sr"> (updated)</span>`); b.title = "Updated this turn"; } });
+  if (changed.length && document.getElementById("err")) {
+    const name = { why: "Why", did: "Actions", memory: "Memory", safe: "Checks" }[changed[0]];
+    document.querySelector(".ask").insertAdjacentHTML("beforeend", `<p class="updated"><span class="newtag">New</span> Eko updated its thinking · <button type="button" class="link" data-jump="${changed[0]}">see ${name}</button></p>`);
+    document.querySelector("[data-jump]").onclick = (ev) => showTab(ev.target.dataset.jump, true);
+  }
+}
 function activityHtml(a, intro, v) {
   const H = a.html || {};
   const tabs = [["why", "Why"], ["did", `Actions ${a.actions ? a.actions.length : 0}`], ["memory", "Memory"], ["safe", `Checks ${a.checks.length}`]];
   let h = `<aside class="activity" aria-label="Inside Eko"><h2>Inside Eko</h2>`;
   if (intro) h += `<div class="saw"><b>What Eko saw in the last 12 weeks</b><p>${inline(intro.saw)}</p><b>So it put you on</b><p>${inline(intro.path)}</p>` +
     `<b>Your answers are read by</b><p>${esc(v && v.reader || "the offline stand-in")}${v && v.model_on ? ` · Gemini (${esc(v.model)})` : ""}</p></div>`;
-  h += `<div class="tabs" role="tablist">` + tabs.map(([k, t]) => `<button type="button" role="tab" id="tab-${k}" data-tab="${k}" aria-selected="${k === panelTab}">${esc(t)}</button>`).join("") + `</div>`;
-  h += `<section class="tabpane" data-pane="why" ${panelTab === "why" ? "" : "hidden"}><p class="caption">From your numbers to the plan: what Eko saw, why it thinks it is happening, what it chose, and what it checked later.</p>${H.why || ""}</section>`;
-  h += `<section class="tabpane" data-pane="did" ${panelTab === "did" ? "" : "hidden"}>${H.legend || ""}${H.did || ""}` +
+  h += `<div class="tabs" role="tablist" aria-label="Inside Eko">` + tabs.map(([k, t]) => `<button type="button" role="tab" id="tab-${k}" data-tab="${k}" aria-controls="pane-${k}" aria-selected="${k === panelTab}" tabindex="${k === panelTab ? 0 : -1}">${esc(t)}</button>`).join("") + `</div>`;
+  h += `<section class="tabpane" role="tabpanel" id="pane-why" aria-labelledby="tab-why" data-pane="why" ${panelTab === "why" ? "" : "hidden"}><p class="caption">From your numbers to the plan: what Eko saw, why it thinks it is happening, what it chose, and what it checked later.</p>${H.why || ""}</section>`;
+  h += `<section class="tabpane" role="tabpanel" id="pane-did" aria-labelledby="tab-did" data-pane="did" ${panelTab === "did" ? "" : "hidden"}>${H.legend || ""}${H.did || ""}` +
     (a.plan_note ? `<p class="caption">Note: ${esc(a.plan_note)}</p>` : "") + `</section>`;
-  h += `<section class="tabpane" data-pane="memory" ${panelTab === "memory" ? "" : "hidden"}>${H.memory || ""}</section>`;
+  h += `<section class="tabpane" role="tabpanel" id="pane-memory" aria-labelledby="tab-memory" data-pane="memory" ${panelTab === "memory" ? "" : "hidden"}>${H.memory || ""}</section>`;
   let safe = `<p class="caption">Low-risk help goes ahead on its own. Anything that reaches customers waits for your OK. Credit, prices, rewards and exporting contacts are always blocked.</p>` +
     (a.checks.length ? a.checks.map((c) => `<div class="arow"><span class="badge b-${esc(c.outcome)}">${esc(c.outcome)}</span>
       <div>${esc(c.tool)}<div class="caption">${esc(c.reason)} · permission level ${esc(words(c.tier).toLowerCase())}</div></div></div>`).join("") : none);
   safe += `<h4>Approval requests</h4>` + (a.approvals.length ? "<ul>" + a.approvals.map((x) =>
     `<li>${esc(x.question)}<br><em>asked: ${esc(x.who)} · answer: ${esc(x.status === "answered" ? x.answer : "waiting for an answer")}</em></li>`).join("") + "</ul>" : none);
   safe += `<h4>Handoffs to the Eko team</h4>` + (a.eko.length ? "<ul>" + a.eko.map((x) => `<li>${esc(x.question)}<br><em>${esc(words(x.kind))} · ${esc(x.status === "answered" ? x.answer : "waiting")}</em></li>`).join("") + "</ul>" : none);
-  h += `<section class="tabpane" data-pane="safe" ${panelTab === "safe" ? "" : "hidden"}>${safe}</section>`;
+  h += `<section class="tabpane" role="tabpanel" id="pane-safe" aria-labelledby="tab-safe" data-pane="safe" ${panelTab === "safe" ? "" : "hidden"}>${safe}</section>`;
   return h + `</aside>`;
 }
 function showTab(tab, focus) {
   panelTab = tab;
-  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", x.dataset.tab === tab));
+  document.querySelectorAll(".tabs button").forEach((x) => { x.setAttribute("aria-selected", x.dataset.tab === tab); x.tabIndex = x.dataset.tab === tab ? 0 : -1; });
   document.querySelectorAll(".tabpane").forEach((p) => (p.hidden = p.dataset.pane !== tab));
   if (focus) {
     const pane = document.querySelector(`.tabpane[data-pane="${tab}"]`);
@@ -377,7 +421,17 @@ function showTab(tab, focus) {
   }
 }
 function wireTabs() {
-  document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+  const all = [...document.querySelectorAll(".tabs button")];
+  all.forEach((b, i) => {
+    b.onclick = () => showTab(b.dataset.tab);
+    b.onkeydown = (ev) => {
+      const d = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+      if (!d) return;
+      ev.preventDefault();
+      const n = all[(i + d + all.length) % all.length];
+      showTab(n.dataset.tab); n.focus();
+    };
+  });
 }
 
 // ------------------------------------------------------------------ the result
@@ -410,17 +464,19 @@ function resultHtml(v) {
   if (r.group) h += `<p><strong>${inline(r.group)}</strong></p>`;
   if (r.outbox) {
     const rows = r.outbox_mine.map((l) => { try { return JSON.parse(l); } catch { return l; } });
-    h += `<details><summary>Everything the worker 'sent' (nothing real was contacted)</summary>
+    h += `<details><summary>Everything Eko 'sent' (nothing real was contacted)</summary>
       <p><button id="dl">Download outbox.jsonl</button></p><pre>${esc(JSON.stringify(rows, null, 2))}</pre></details>`;
   }
-  h += `<div class="row" style="margin-top:22px"><button class="primary" id="again2">Play someone else</button>
-    <button type="button" onclick="location.hash='#group'">See all 30</button><button type="button" class="quiet" onclick="location.hash='#results'">See the results</button></div>`;
+  h += `<div class="row ending"><button class="primary" id="again2">Try someone else</button>
+    <a class="btn" href="#group/${esc(v.eid)}">See how all 30 went</a><button type="button" class="quiet" id="why2">Read why this happened</button></div>`;
   return h + `</div>`;
 }
 
 function wireResult(v) {
   const again = document.getElementById("again2");
   if (again) again.onclick = restart;
+  const why = document.getElementById("why2");
+  if (why) why.onclick = () => showTab("why", true);
   const b = document.getElementById("dl");
   if (!b) return;
   b.onclick = () => {
@@ -452,7 +508,7 @@ async function pageResults() {
   if (mw) {
     const b = mw.base;
     const m = (v, k, help) => `<div class="metric"><div class="v">${v}</div><div class="k">${k}</div><div class="h">${esc(help)}</div></div>`;
-    h += `<h2>Across ${b.worlds} simulated worlds</h2><p class="caption">Same people and same worker; only the chance in the simulated world changes.</p><div class="metrics">` +
+    h += `<h2>Across ${b.worlds} simulated worlds</h2><p class="caption">Same people and the same Eko; only the chance in the simulated world changes.</p><div class="metrics">` +
       m(pct(b.share_goal_sales), "Sales target met", `Mean lift ${b.sales_did_mean_pct}% (target 5%)`) +
       m(pct(b.share_goal_repeat), "Repeat target met", `Mean lift ${b.repeat_did_mean_pp} points (target 5)`) +
       m(pct(b.share_goal_readoption), "Re-adoption target met", `Mean ${pct(b.readoption_treated_mean)} treated vs ${pct(b.readoption_holdout_mean)} holdout (target 35%)`) +
@@ -463,7 +519,7 @@ async function pageResults() {
   if (d["scenario_results.md"]) h += `<h2>One normal run and three adverse scenarios</h2>${md(stripTitle(d["scenario_results.md"]))}`;
   const ab = d["ablation.json"];
   if (ab) {
-    h += `<h2>Ablation: which parts of the worker matter</h2><p class="caption">Five versions of the worker, 30 simulated worlds each.</p>` +
+    h += `<h2>Ablation: which parts of Eko matter</h2><p class="caption">Five versions of Eko, 30 simulated worlds each.</p>` +
       table(Object.entries(ab), [["repeat_lift_pp", "Repeat lift (points)"], ["sales_lift_pct", "Sales lift (%)"], ["readoption_treated", "Re-adoption (treated)"],
         ["worlds_meeting_all_three", "Worlds meeting all 3"], ["pooled_significant", "Pooled test significant"], ["match_rate_mean", "Help matching a true reason"]], "");
   }
@@ -477,7 +533,7 @@ async function pageResults() {
 
 // ------------------------------------------------------------------ page: all 30 (14 Dec 2026)
 let groupData = null;
-async function pageGroup() {
+async function pageGroup(pick) {
   const top = hero("All 30 entrepreneurs", `One normal run of Eko over all 30 (the same run as the scenario results). Each card shows
     what held the person back, the help Eko chose, who acted, and their result after 8 weeks. Pick anyone to see their decision trail and memory.`,
     "Whole group · simulated run");
@@ -519,6 +575,7 @@ async function pageGroup() {
   apply();
   const show = async (eid, scroll) => {
     document.getElementById("who-s").value = eid;
+    if (location.hash !== `#group/${eid}`) history.replaceState(null, "", `#group/${eid}`);
     document.querySelectorAll("button.k-tile").forEach((t) => t.classList.toggle("k-on", t.dataset.eid === eid));
     const box = document.getElementById("person");
     box.innerHTML = `<div class="spinner">Loading...</div>`;
@@ -530,7 +587,8 @@ async function pageGroup() {
   };
   document.querySelectorAll("button.k-tile").forEach((t) => (t.onclick = () => show(t.dataset.eid, true)));
   document.getElementById("who-s").onchange = (ev) => show(ev.target.value, false);
-  show("P19", false);
+  const start = pick && g.people.some((p) => p.id === pick) ? pick : "P19";
+  show(start, !!pick);
 }
 
 async function pageAbout() {
@@ -546,14 +604,14 @@ async function pageAbout() {
 // ------------------------------------------------------------------ router
 const pages = { play: pagePlay, group: pageGroup, results: pageResults, about: pageAbout };
 function route() {
-  const p = (location.hash || "#play").slice(1);
+  const [p, arg] = (location.hash || "#play").slice(1).split("/");
   const page = pages[p] ? p : "play";
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.dataset.page === page));
   document.querySelectorAll("nav a[data-page]").forEach((a) => (a.dataset.page === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   if (page !== "play") setCtx(`<span class="title">${{ group: "All 30 entrepreneurs", results: "Results", about: "About the prototype" }[page]}</span>`);
   $main.classList.toggle("wide", page === "play" || page === "group");
   window.scrollTo(0, 0);
-  pages[page]();
+  pages[page](arg);
 }
 window.addEventListener("hashchange", route);
 route();

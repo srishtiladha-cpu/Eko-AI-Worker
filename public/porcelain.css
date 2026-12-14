@@ -6,7 +6,7 @@
 :root { --k-paper: #F7F0E8; --k-card: #FFFCF8; --k-line: #E8DCCF; --k-ink: #2A1A26; --k-muted: #6F5B63;
   --k-accent: #4B2346; --k-deep: #4B2346; --k-tint: #F1E7DC; --k-tint2: #E3D4C4; }
 
-.k-badge { border-radius: 999px; font-size: .78rem; font-weight: 800; padding: .42em .75em; font-family: var(--sans); }
+.k-badge { border-radius: 999px; font-size: var(--fs-xs); font-weight: 700; padding: .42em .75em; font-family: var(--sans); }
 .k-worker   { background: #D4F0E2; color: #17603F; border-color: #D4F0E2; }
 .k-approved { background: #E4DBFF; color: #3E2A8C; border-color: #E4DBFF; }
 .k-handed   { background: #4B2346; color: #FBF3EA; border-color: #4B2346; }
@@ -14,10 +14,10 @@
 .k-stopped  { background: #FBE0DD; color: #9A2B27; border-color: #FBE0DD; }
 
 .k-legend { border: 0; border-radius: 18px; background: #F1E7DC; padding: 14px 16px; }
-.k-kicker { font-weight: 800; font-size: .85rem; }
-.k-legend li { font-size: .9rem; }
+.k-kicker { font-weight: 700; font-size: var(--fs-sm); }
+.k-legend li { font-size: var(--fs-sm); }
 .k-comp { background: #FBE3D6; color: #7A3420; border-radius: 999px; padding: .2em .7em; font-weight: 700; }
-.k-label { font-weight: 800; font-size: .78rem; color: #6F5B63; }
+.k-label { font-weight: 700; font-size: var(--fs-xs); color: #6F5B63; }
 .k-warn { background: #FBE3D6; color: #7A3420; border-radius: 12px; }
 
 /* the trail: lilac line, dots coloured by step */
@@ -26,16 +26,16 @@
 .k-step:nth-child(1):before { background: #E8B94A; box-shadow: 0 0 0 4px #FBF0D3; }
 .k-step:nth-child(2):before { background: #B65A3E; box-shadow: 0 0 0 4px #FBE3D6; }
 .k-step:nth-child(4):before { background: #2E9B6A; box-shadow: 0 0 0 4px #D4F0E2; }
-.k-step h4 { font-family: 'Cormorant Garamond', Georgia, serif !important; font-size: 1.35rem !important; font-weight: 700 !important; }
+.k-step h4 { font-family: var(--display) !important; font-size: 1.375rem !important; font-weight: 700 !important; }
 .k-hyp, .k-link, .k-review { border: 1px solid #E8DCCF; border-radius: 16px; background: #FFFCF8; padding: 12px 14px; }
 .k-from, .k-to { background: #F1ECFF; border-radius: 12px; }
 .k-from { background: #FBE3D6; }
 .k-arrow { color: #6B4CC9; }
 .k-conf { background: #ECE3F8; } .k-conf span { background: #6B4CC9; }
 .k-hyp blockquote { border-left: 0; border-radius: 12px; background: #FBE3D6; }
-.k-pill { border-radius: 999px; font-weight: 800; font-size: .8rem; padding: .3em .8em; }
+.k-pill { border-radius: 999px; font-weight: 700; font-size: var(--fs-xs); padding: .3em .8em; }
 .k-ok { background: #D4F0E2; color: #17603F; }
-.k-behind { background: #F1ECFF; color: #4A30A8; border: 1.5px dashed #6B4CC9; }
+.k-behind { background: none; color: #6F5B63; border: 0; padding-left: 0; padding-right: 0; }
 .k-neutral { background: #F1E7DC; color: #6F5B63; }
 .k-table { border-radius: 14px; overflow: hidden; }
 .k-table th { background: #F1E7DC; color: #4E3C46; }
@@ -46,9 +46,9 @@
 .k-finding p, .k-finding strong { color: #F1E4EC; }
 .k-counts { gap: 10px; background: none; border: 0; border-radius: 0; overflow: visible; }
 .k-count { border: 1px solid #E8DCCF; border-radius: 18px; padding: 14px 16px; }
-.k-count strong { font: 700 2.1rem/1 'Cormorant Garamond', Georgia, serif; color: #4B2346; font-variant-numeric: tabular-nums; }
-.k-count span { font-size: .82rem; margin-top: 4px; }
-.k-col h3 { font-size: 1.4rem; }
+.k-count strong { font: 600 2.25rem/1.05 var(--sans); color: #4B2346; font-variant-numeric: tabular-nums; }
+.k-count span { font-size: var(--fs-xs); margin-top: 4px; }
+.k-col h3 { font-size: var(--fs-xl); }
 .k-tile { border-radius: 18px; padding: 14px 16px; transition: border-color .15s, box-shadow .15s, transform .15s; }
 button.k-tile:hover, button.k-tile:focus-visible { border-color: #6B4CC9; box-shadow: 0 10px 26px rgba(75, 35, 70, .10); transform: translateY(-1px); }
 button.k-tile.k-on { border-color: #4B2346; box-shadow: 0 0 0 2px #4B2346; }
@@ -56,4 +56,7 @@ button.k-tile.k-on { border-color: #4B2346; box-shadow: 0 0 0 2px #4B2346; }
 .k-id { color: #6F5B63; }
 .k-flag { background: #F1ECFF; color: #4A30A8; border-radius: 999px; padding: .15em .6em; }
 .k-dot { border-radius: 999px; padding: .2em .55em; }
-.k-res.k-ok { background: #D4F0E2; color: #17603F; border-radius: 999px; padding: .2em .6em; font-weight: 800; }
+.k-res.k-ok { background: #D4F0E2; color: #17603F; border-radius: 999px; padding: .2em .6em; font-weight: 700; }
+
+/* one font: the trail text uses the same EB Garamond as everything else */
+.k-step p, .k-step li, .k-said p, .k-facts li, .k-tile p, .k-legend li, .k-table { font-family: var(--sans); font-size: var(--fs-sm) !important; }
