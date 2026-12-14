@@ -21,6 +21,36 @@ opportunity, M-Re reflective motivation, M-Au automatic motivation. IVR: interac
 (everyone assigned is counted, including people who never answered). PII: personally identifying
 information. SHG: self-help group.
 
+## New on 14 Dec 2026 (evening): why the worker decided, who acted, all 30 at once, its memory
+
+After reviewer feedback, both web apps now show how and why each decision was made. Nothing here changes what the
+worker does: it only reads the worker's state and SQLite memory (`webapp/trail.py`), so the saved results are
+unchanged. One renderer (`webapp/render.py`) makes the HTML for both apps, so they show the same thing.
+
+1. **A decision trail for every person.** What the worker saw in the records (and which source it trusted when two
+   disagreed) -> why it thinks this is happening: the barrier, its COM-B component in plain words, the confidence and
+   her own words as evidence -> what it chose, shown as an explicit link ("Barrier: care and household work limit
+   working hours, Opportunity (physical) -> So: a paper order book and a fixed fitting day") with why that fix targets
+   that kind of barrier -> what it expected -> what it checked at weeks 2, 4 and 6 and why the plan changed or stayed.
+2. **Sharper behavioural reasoning.** Each fix is checked against the Behaviour Change Wheel's link between COM-B
+   components and kinds of intervention (Michie, van Stralen and West, 2011, simplified): an Opportunity barrier is
+   changed by restructuring or enabling, an automatic-Motivation barrier by persuasion or modelling, and so on. The
+   trail says which link applies, and flags any fix that is not a usual match (none in the normal run).
+3. **All 30 entrepreneurs** (new page): who is on which path, the main barrier and its COM-B component, the help, who
+   acted, status, escalations, re-plans and each person's own result, with the treated-versus-holdout results on top.
+   Click anyone (Vercel) or pick them (Streamlit) for their full trail and memory. Built by
+   `python scenarios/group_view.py` from the normal run (S1), so the numbers match the scenario results:
+   6 of 24 helped met their own target against 0 of 6 in the holdout (p = 0.23, not significant).
+4. **Inspectable memory.** Per person: the facts stored (with source and trust), links, everything said, and what was
+   recalled into each prompt. Phone, account and Aadhaar-like numbers are removed before storing; money figures are
+   hidden in this view too; a sensitive topic is never stored in her words.
+5. **Who acted, labelled the same way everywhere:** *Done by the worker* (it acted alone: low-risk and allowed),
+   *Done after an OK* (it only suggested; a person said yes), *Passed to a person* (referred to Eko),
+   *Suggested, waiting for OK* (nothing happens yet), *Not done* (declined, blocked, stopped). Icon and words, never
+   colour alone.
+6. **A new look** for both apps: white paper, near-black ink, one deep teal, Libre Caslon headings and Inter text
+   (easier to read than the earlier Garamond). The worker's panel has four tabs: Why, Actions, Memory, Checks.
+
 ## Fixed on 14 Dec 2026 (later): empty week-4 replies, and a check-in that uses the context
 
 A real `python play.py P01 --gemini` game (gemini-3.5-flash-lite) showed two problems. These fixes are checked with a

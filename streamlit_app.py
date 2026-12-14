@@ -21,7 +21,7 @@ import os
 import pandas as pd
 import streamlit as st
 
-from webapp import theme
+from webapp import render, theme, trail
 from webapp.game import Game, playable
 from worker.llm_tasks import ClaudeCLI, claude_cli_available, make_llm
 from worker.llm import plain_words
@@ -198,7 +198,7 @@ def ask_you(g, h):
             st.rerun()
 
     elif kind == "live_confirm":
-        lines = "\n".join(f"- {u['label']}  \n  *COM-B code {u['comb']}: {u['comb_name']}*" for u in ctx["understood"])
+        lines = "\n".join(f"- {u['label']}  \n  *COM-B: {trail.comb_words(u['comb'])}, meaning {trail.COMB[u['comb']][2]}*" for u in ctx["understood"])
         question = f"Let me check I understood you. What I heard:\n\n{lines}\n\nIs that right?"
         with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(question)
@@ -321,55 +321,47 @@ def show_result(g):
             st.json(mine[:50] if mine else rows[:50], expanded=False)
 
 
+def html_block(markup):
+    st.markdown(markup, unsafe_allow_html=True)
+
+
 def show_activity(g):
-    """The worker's side of the game, read from its memory after every step. All simulated."""
+    """The worker's side of the game, read from its memory after every step. All simulated.
+    14 Dec 2026: four tabs. Why (the decision trail), What it did (each action labelled with who acted),
+    Memory (what it stored and recalled), Safety checks (permission guard, approvals, handoffs)."""
     a = g.activity()
     st.markdown('<span class="eko-chip"><span class="eko-dot"></span>Live · simulated</span>', unsafe_allow_html=True)
-    st.markdown("### Worker activity")
+    st.markdown("### The worker's side")
     st.caption(f"Simulated week {a['week']} of 8. Nothing real is sent: every 'sent' action is written to a "
                "local outbox file, and the Eko team's answers come from simulated people.")
-
-    with st.expander(f"Plan ({len(a['plan'])})", expanded=True):
+    why, did, mem, safe = st.tabs(["Why", f"Actions ({len(a['actions'])})", "Memory", f"Checks ({len(a['checks'])})"])
+    with why:
+        st.caption("How the worker got from your numbers to its plan: what it saw, why it thinks it is happening "
+                   "(COM-B), what it chose and why that targets the barrier, and what it checked later.")
+        html_block(render.trail_html(a["trail"], a["modes"]))
+    with did:
+        html_block(render.legend(a["modes"], compact=True))
+        html_block(render.actions_html(a["actions"], a["modes"]))
         if a["plan_note"]:
             st.caption(f"Note: {a['plan_note']}")
-        if not a["plan"]:
-            st.caption("No plan yet: the worker first needs to know why.")
-        for it in a["plan"]:
-            st.markdown(f"- {it['label']}  \n  *{it['status']}{', by ' + it['channel'].replace('_', ' ') if it['channel'] else ''}*")
-
-    with st.expander(f"Permission checks ({len(a['checks'])})", expanded=True):
+    with mem:
+        html_block(render.memory_html(a["memory"]))
+    with safe:
         st.caption("Every action goes through the permission guard first. Low-risk tools run on their own, "
                    "anything that reaches customers needs your OK, and forbidden tools (credit, prices, "
                    "rewards, exporting contacts) are always blocked.")
-        if not a["checks"]:
-            st.caption("None yet.")
         rows = "".join(
             f'<div class="eko-row"><span class="eko-badge eko-{html.escape(c["outcome"])}">{html.escape(c["outcome"])}</span>'
             f'<div>{html.escape(c["tool"])}<br><small>{html.escape(c["reason"])} · permission level '
             f'{html.escape(c["tier"].replace("_", " ").lower())}</small></div></div>' for c in a["checks"])
-        if rows:
-            st.markdown(rows, unsafe_allow_html=True)
-
-    with st.expander(f"Approval requests ({len(a['approvals'])})", expanded=True):
+        html_block(rows or '<p class="k-muted">None yet.</p>')
+        st.markdown("**Approval requests**")
         if not a["approvals"]:
             st.caption("None yet.")
         for x in a["approvals"]:
             ans = x["answer"] if x["status"] == "answered" else "waiting for an answer"
             st.markdown(f"- {x['question']}  \n  *asked: {x['who']} · answer: {ans}*")
-
-    with st.expander(f"Actions carried out, simulated ({len(a['sent'])})", expanded=True):
-        if not a["sent"]:
-            st.caption("None yet.")
-        for x in a["sent"]:
-            st.markdown(f"- **{x['what']}**  \n  *{x['tool']} · by {x['channel'].replace('_', ' ')} (written to the outbox)*")
-            if x["text"]:
-                st.caption(f"Message: {x['text']}")
-            if x["customer_draft"]:
-                st.caption(f"Draft for customers: {x['customer_draft']}")
-
-    with st.expander(f"Handoffs to the Eko team ({len(a['eko'])})", expanded=bool(a["eko"])):
-        st.caption("Questions the worker passed to a person at Eko instead of acting itself. "
-                   "Answers are simulated.")
+        st.markdown("**Handoffs to the Eko team**")
         if not a["eko"]:
             st.caption("None yet.")
         for x in a["eko"]:
@@ -521,6 +513,40 @@ def page_results():
         st.dataframe(pd.DataFrame(rows).set_index("approach"), width="stretch")
 
 
+# ---------------------------------------------------------------- page: the whole group (14 Dec 2026)
+def page_group():
+    g = load("group_view.json")
+    theme.hero("How the worker handled all 30",
+               "One normal run of the worker over the 30 synthetic entrepreneurs (the same run as the scenario "
+               "results). Each card shows the path the data put the person on, the main barrier the worker "
+               "found and its COM-B component, the help it chose, who acted, and the person's own result after "
+               "8 weeks. Pick anyone below to see the full decision trail and the worker's memory.",
+               chip="Whole group · simulated run")
+    if not g:
+        st.warning("outputs/group_view.json is missing. Run `python scenarios/group_view.py`.")
+        return
+    html_block(render.group_summary_html(g))
+    html_block(render.legend(g["modes"]))
+    paths = {"all": "All paths", **g["paths"]}
+    pick = st.radio("Show", list(paths), format_func=paths.get, horizontal=True, key="grp_path")
+    only = None if pick == "all" else {r["id"] for r in g["rows"] if r["path"] == pick}
+    html_block(render.group_tiles_html(g, only=only))
+    with st.expander("Table view of all 30"):
+        html_block(render.group_table_html(g))
+    st.markdown("### One person's decision trail")
+    label = {r["id"]: f"{r['id']}  {r['name']}: {r['business']} ({r['status']})" for r in g["rows"]}
+    eid = st.selectbox("Whose reasoning do you want to see?", list(label), format_func=label.get,
+                       index=list(label).index("P19") if "P19" in label else 0, key="grp_who")
+    person = g["people"][eid]
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        html_block(render.trail_html(person["trail"], g["modes"]))
+    with right:
+        with st.container(border=True):
+            st.markdown("#### Memory")
+            html_block(render.memory_html(person["memory"]))
+
+
 def page_about():
     theme.hero("About the prototype", "How the Eko Growth Worker is built, how to run it, and what it found.",
                chip="Prototype · version 2")
@@ -529,10 +555,10 @@ def page_about():
     st.markdown(text.split("\n", 1)[1] if text.startswith("# ") else text)
 
 
-pages = {"Try a check-in": page_play, "Results": page_results, "About the prototype": page_about}
+pages = {"Try a check-in": page_play, "All 30 entrepreneurs": page_group, "Results": page_results,
+         "About the prototype": page_about}
 with st.sidebar:
-    st.markdown("## Eko")
-    st.markdown("**Growth Worker**")
+    st.markdown('<div class="eko-brand">Eko<span>Growth Worker</span></div>', unsafe_allow_html=True)
     st.caption("A prototype AI worker for 30 synthetic micro-entrepreneurs. All data is synthetic.")
     choice = st.radio("Go to", list(pages), label_visibility="collapsed")
 pages[choice]()

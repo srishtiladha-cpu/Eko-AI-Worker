@@ -161,6 +161,7 @@ function renderGame(head, v) {
   html += `</div>` + (v.activity ? activityHtml(v.activity) : "") + `</div>`;
   $main.innerHTML = html;
   document.getElementById("over").onclick = restart;
+  wireTabs();
   if (v.finished) wireResult(v); else wireQuestion(v.question);
 }
 
@@ -288,30 +289,37 @@ function section(title, n, body, open = true) {
   return `<details ${open ? "open" : ""}><summary>${esc(title)} (${n})</summary>${body}</details>`;
 }
 const none = `<p class="caption">None yet.</p>`;
+// 14 Dec 2026: four tabs, the same as the Streamlit page. The HTML for Why, What it did and Memory is made on
+// the server by webapp/render.py, which the Streamlit app uses too.
+let panelTab = "why";
 function activityHtml(a) {
-  let h = `<aside class="activity"><span class="chip"><span class="dot"></span>Live · simulated</span><h3>Worker activity</h3>
+  const H = a.html || {};
+  const tabs = [["why", "Why"], ["did", `Actions (${a.actions ? a.actions.length : 0})`], ["memory", "Memory"], ["safe", `Checks (${a.checks.length})`]];
+  let h = `<aside class="activity"><span class="chip"><span class="dot"></span>Live · simulated</span><h3>The worker's side</h3>
     <p class="caption">Simulated week ${a.week} of 8. Nothing real is sent: every 'sent' action is written to a local outbox file,
-    and the Eko team's answers come from simulated people.</p>`;
-  h += section("Plan", a.plan.length,
-    (a.plan_note ? `<p class="caption">Note: ${esc(a.plan_note)}</p>` : "") +
-    (a.plan.length ? "<ul>" + a.plan.map((it) => `<li>${esc(it.label)}<br><em>${esc(it.status)}${it.channel ? ", by " + esc(words(it.channel)) : ""}</em></li>`).join("") + "</ul>"
-      : `<p class="caption">No plan yet: the worker first needs to know why.</p>`));
-  h += section("Permission checks", a.checks.length,
-    `<p class="caption">Every action goes through the permission guard first. Low-risk tools run on their own, anything that reaches customers
+    and the Eko team's answers come from simulated people.</p>
+    <div class="tabs" role="tablist">` + tabs.map(([k, t]) => `<button type="button" role="tab" id="tab-${k}" data-tab="${k}" aria-selected="${k === panelTab}">${esc(t)}</button>`).join("") + `</div>`;
+  h += `<section class="tabpane" data-pane="why" ${panelTab === "why" ? "" : "hidden"}><p class="caption">How the worker got from your numbers to its plan:
+    what it saw, why it thinks it is happening (COM-B), what it chose and why that targets the barrier, and what it checked later.</p>${H.why || ""}</section>`;
+  h += `<section class="tabpane" data-pane="did" ${panelTab === "did" ? "" : "hidden"}>${H.legend || ""}${H.did || ""}` +
+    (a.plan_note ? `<p class="caption">Note: ${esc(a.plan_note)}</p>` : "") + `</section>`;
+  h += `<section class="tabpane" data-pane="memory" ${panelTab === "memory" ? "" : "hidden"}>${H.memory || ""}</section>`;
+  let safe = `<p class="caption">Every action goes through the permission guard first. Low-risk tools run on their own, anything that reaches customers
       needs your OK, and forbidden tools (credit, prices, rewards, exporting contacts) are always blocked.</p>` +
     (a.checks.length ? a.checks.map((c) => `<div class="arow"><span class="badge b-${esc(c.outcome)}">${esc(c.outcome)}</span>
-      <div>${esc(c.tool)}<div class="caption">${esc(c.reason)} · permission level ${esc(words(c.tier).toLowerCase())}</div></div></div>`).join("") : none));
-  h += section("Approval requests", a.approvals.length, a.approvals.length ? "<ul>" + a.approvals.map((x) =>
+      <div>${esc(c.tool)}<div class="caption">${esc(c.reason)} · permission level ${esc(words(c.tier).toLowerCase())}</div></div></div>`).join("") : none);
+  safe += `<h4>Approval requests</h4>` + (a.approvals.length ? "<ul>" + a.approvals.map((x) =>
     `<li>${esc(x.question)}<br><em>asked: ${esc(x.who)} · answer: ${esc(x.status === "answered" ? x.answer : "waiting for an answer")}</em></li>`).join("") + "</ul>" : none);
-  h += section("Actions carried out, simulated", a.sent.length, a.sent.length ? "<ul>" + a.sent.map((x) =>
-    `<li><strong>${esc(x.what)}</strong><br><em>${esc(x.tool)} · by ${esc(words(x.channel))} (written to the outbox)</em>` +
-    (x.text ? `<div class="caption">Message: ${esc(x.text)}</div>` : "") +
-    (x.customer_draft ? `<div class="caption">Draft for customers: ${esc(x.customer_draft)}</div>` : "") + "</li>").join("") + "</ul>" : none);
-  h += section("Handoffs to the Eko team", a.eko.length,
-    `<p class="caption">Questions the worker passed to a person at Eko instead of acting itself. Answers are simulated.</p>` +
-    (a.eko.length ? "<ul>" + a.eko.map((x) => `<li>${esc(x.question)}<br><em>${esc(words(x.kind))} · ${esc(x.status === "answered" ? x.answer : "waiting")}</em></li>`).join("") + "</ul>" : none),
-    a.eko.length > 0);
+  safe += `<h4>Handoffs to the Eko team</h4>` + (a.eko.length ? "<ul>" + a.eko.map((x) => `<li>${esc(x.question)}<br><em>${esc(words(x.kind))} · ${esc(x.status === "answered" ? x.answer : "waiting")}</em></li>`).join("") + "</ul>" : none);
+  h += `<section class="tabpane" data-pane="safe" ${panelTab === "safe" ? "" : "hidden"}>${safe}</section>`;
   return h + `</aside>`;
+}
+function wireTabs(root = document) {
+  root.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
+    panelTab = b.dataset.tab;
+    root.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", x === b));
+    root.querySelectorAll(".tabpane").forEach((p) => (p.hidden = p.dataset.pane !== panelTab));
+  }));
 }
 
 // ------------------------------------------------------------------ the result
@@ -327,12 +335,12 @@ function chartSvg(series, unit) {
   let grid = "";
   for (let k = 0; k <= 4; k++) {
     const v = lo + ((hi - lo) * k) / 4;
-    grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#EDE2D7"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#6B5A51">${Math.round(v * 10) / 10}</text>`;
+    grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#E3E7EA"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#555B63">${Math.round(v * 10) / 10}</text>`;
   }
-  series.week.forEach((w, i) => (grid += `<text x="${x(i)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="#6B5A51">${w}</text>`));
-  grid += `<text x="${(L + W - R) / 2}" y="${H - 1}" font-size="11" text-anchor="middle" fill="#6B5A51">week</text>`;
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)} each week">${grid}${line(series["Holdout average"], "#CDB6A6")}${line(series.You, "#A8644C")}</svg>
-    <div class="legend"><span><i style="background:#A8644C"></i>You</span><span><i style="background:#CDB6A6"></i>Holdout average</span></div></div>`;
+  series.week.forEach((w, i) => (grid += `<text x="${x(i)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="#555B63">${w}</text>`));
+  grid += `<text x="${(L + W - R) / 2}" y="${H - 1}" font-size="11" text-anchor="middle" fill="#555B63">week</text>`;
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)} each week">${grid}${line(series["Holdout average"], "#9AA3AB")}${line(series.You, "#0B5D63")}</svg>
+    <div class="legend"><span><i style="background:#0B5D63"></i>You</span><span><i style="background:#9AA3AB"></i>Holdout average</span></div></div>`;
 }
 
 function resultHtml(v) {
@@ -405,6 +413,43 @@ async function pageResults() {
   $main.innerHTML = h;
 }
 
+// ------------------------------------------------------------------ page: all 30 (14 Dec 2026)
+let groupData = null;
+async function pageGroup() {
+  const top = hero("How the worker handled all 30", `One normal run of the worker over the 30 synthetic entrepreneurs (the same run as the
+    scenario results). Each card shows the path the data put the person on, the main barrier the worker found and its COM-B component,
+    the help it chose, who acted, and the person's own result after 8 weeks. Click anyone to see the full decision trail and the worker's memory.`,
+    "Whole group · simulated run");
+  $main.innerHTML = top + `<div class="spinner">Loading the group...</div>`;
+  try { groupData = groupData || await api("/api/group"); } catch (e) { $main.innerHTML = top + `<div class="alert warn">${esc(e.message)}</div>`; return; }
+  const g = groupData;
+  const filters = [["all", "All paths"], ...Object.entries(g.paths)].map(([k, t], i) =>
+    `<label><input type="radio" name="gp" value="${esc(k)}" ${i ? "" : "checked"}> ${esc(t)}</label>`).join("");
+  $main.innerHTML = top + g.summary + g.legend + `<div class="radios" id="gpf">${filters}</div>` + g.tiles +
+    `<details><summary>Table view of all 30</summary>${g.table}</details>
+     <h2 id="who-h">One person's decision trail</h2><p class="caption" id="who-c">Click a card above, or pick someone here.</p>
+     <select id="who-s">${g.people.map((p) => `<option value="${esc(p.id)}" ${p.id === "P19" ? "selected" : ""}>${esc(p.id)}  ${esc(p.name)}</option>`).join("")}</select>
+     <div class="person" id="person"></div>`;
+  document.querySelectorAll("#gpf input").forEach((r) => (r.onchange = () => {
+    document.querySelectorAll(".k-tile").forEach((t) => (t.hidden = r.value !== "all" && t.dataset.path !== r.value));
+    document.querySelectorAll(".k-col").forEach((c) => (c.hidden = ![...c.querySelectorAll(".k-tile")].some((t) => !t.hidden)));
+  }));
+  const show = async (eid, scroll) => {
+    document.getElementById("who-s").value = eid;
+    document.querySelectorAll("button.k-tile").forEach((t) => t.classList.toggle("k-on", t.dataset.eid === eid));
+    const box = document.getElementById("person");
+    box.innerHTML = `<div class="spinner">Loading...</div>`;
+    try {
+      const p = await api(`/api/group?eid=${encodeURIComponent(eid)}`);
+      box.innerHTML = `<div class="ptrail"><h3>${esc(p.eid)} ${esc(p.name)}: ${esc(p.business)}</h3>${p.trail}</div><div class="pmem card"><h3>Memory</h3>${p.memory}</div>`;
+      if (scroll) document.getElementById("who-h").scrollIntoView({ behavior: "smooth" });
+    } catch (e) { box.innerHTML = `<div class="alert warn">${esc(e.message)}</div>`; }
+  };
+  document.querySelectorAll("button.k-tile").forEach((t) => (t.onclick = () => show(t.dataset.eid, true)));
+  document.getElementById("who-s").onchange = (ev) => show(ev.target.value, false);
+  show("P19", false);
+}
+
 async function pageAbout() {
   $main.innerHTML = `<div class="spinner">Loading...</div>`;
   const top = hero("About the prototype", "How the Eko Growth Worker is built, how to run it, and what it found.", "Prototype · version 2");
@@ -416,12 +461,12 @@ async function pageAbout() {
 }
 
 // ------------------------------------------------------------------ router
-const pages = { play: pagePlay, results: pageResults, about: pageAbout };
+const pages = { play: pagePlay, group: pageGroup, results: pageResults, about: pageAbout };
 function route() {
   const p = (location.hash || "#play").slice(1);
   const page = pages[p] ? p : "play";
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.dataset.page === page));
-  $main.classList.toggle("wide", page === "play");
+  $main.classList.toggle("wide", page === "play" || page === "group");
   window.scrollTo(0, 0);
   pages[page]();
 }

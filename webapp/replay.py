@@ -32,6 +32,7 @@ import os
 from .game import Game, playable    # noqa: F401  (playable is re-exported for the API)
 from .tape import Tape, TapeError
 from worker.llm import plain_words
+from . import render, trail
 
 MAX_TEXT = 2000
 MAX_ANSWERS = 40
@@ -95,7 +96,7 @@ def _settle(g, conv):
 
 
 def _confirm_text(ctx):
-    lines = "\n".join(f"- {u['label']}  \n  *COM-B code {u['comb']}: {u['comb_name']}*" for u in ctx["understood"])
+    lines = "\n".join(f"- {u['label']}  \n  *COM-B: {trail.comb_words(u['comb'])}, meaning {trail.COMB[u['comb']][2]}*" for u in ctx["understood"])
     return f"Let me check I understood you. What I heard:\n\n{lines}\n\nIs that right?"
 
 
@@ -256,7 +257,7 @@ def play(eid, answers, mode="offline", tape=None):
             _apply(g, h, a, conv)
         h = _settle(g, conv)
         out = {"eid": eid, "me": g.me, "intro": g.intro, "events": g.events, "finished": g.finished,
-               "question": _question(g, h, conv) if h is not None else None, "activity": g.activity(),
+               "question": _question(g, h, conv) if h is not None else None, "activity": _activity(g),
                "mode": "gemini" if t is not None else "offline", "note": note,
                "reader": g.reader_name(), "model_on": g.llm is not None}
         if t is not None:
@@ -273,6 +274,17 @@ def play(eid, answers, mode="offline", tape=None):
         return out
     finally:
         g.cleanup()
+
+
+def _activity(g):
+    """The activity panel's data, plus its decision trail, action list and memory as HTML (webapp/render.py),
+    so the Vercel page shows exactly what the Streamlit page shows (14 Dec 2026)."""
+    a = g.activity()
+    a["html"] = {"why": render.trail_html(a["trail"], a["modes"]), "legend": render.legend(a["modes"], compact=True),
+                 "did": render.actions_html(a["actions"], a["modes"]), "memory": render.memory_html(a["memory"])}
+    for k in ("trail", "memory"):          # already in the HTML; keeps each answer small
+        a.pop(k, None)
+    return a
 
 
 _PEOPLE = None

@@ -39,6 +39,7 @@ sys.path.insert(0, HERE)
 from worker import config as C                 # noqa: E402
 from worker.agent import Worker                # noqa: E402
 from worker.humans import default_policy       # noqa: E402
+from webapp.trail import COMB, comb_words      # noqa: E402
 
 DATA, OUT, RUN = os.path.join(HERE, "data"), os.path.join(HERE, "outputs"), "play"
 
@@ -169,7 +170,7 @@ def ask_you(h, me):
         say("Assistant: Let me check I understood you. What I heard:")
         for u in ctx["understood"]:
             print(f"     - {u['label']}")
-            print(f"         (COM-B code {u['comb']}: {u['comb_name']})")
+            print(f"         (COM-B: {comb_words(u['comb'])}, meaning {COMB[u['comb']][2]})")
         a = ask_choice("Is that right? yes / no", ["yes", "no", "y", "n"])[0]
         if a == "n":
             say("Assistant: Thank you for correcting me. I will ask one short question instead of guessing.")
@@ -373,7 +374,7 @@ def main():
             shown = True
             found = [r for r in w.m.related(eid, "HAS_BARRIER") if r["weight"] >= 0.4]
             say("What the worker now holds about why: " + ("; ".join(
-                f"{C.BARRIERS[r['obj']]['label']} [{C.BARRIERS[r['obj']]['comb']}]" for r in found)
+                f"{C.BARRIERS[r['obj']]['label']} (COM-B: {comb_words(C.BARRIERS[r['obj']]['comb'])})" for r in found)
                 if found else "nothing it is sure of yet, so it will ask you one short question."))
         show_plan(w, eid, seen)
 

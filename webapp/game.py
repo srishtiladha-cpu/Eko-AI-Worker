@@ -23,6 +23,7 @@ from worker import config as C                 # noqa: E402
 from worker.agent import Worker                # noqa: E402
 from worker.humans import default_policy       # noqa: E402
 from worker.llm_tasks import make_llm, validate_reply   # noqa: E402
+from webapp import trail                       # noqa: E402
 
 DATA = os.path.join(HERE, "data")
 RUN = "play"
@@ -160,7 +161,7 @@ class Game:
             self.shown_reasons = True
             found = [r for r in w.m.related(eid, "HAS_BARRIER") if r["weight"] >= 0.4]
             self.events.append({"who": "note", "text": "What the worker now holds about why: " + (
-                "; ".join(f"{C.BARRIERS[r['obj']]['label']} [{C.BARRIERS[r['obj']]['comb']}]" for r in found)
+                "; ".join(f"{C.BARRIERS[r['obj']]['label']} (COM-B: {trail.comb_words(C.BARRIERS[r['obj']]['comb'])})" for r in found)
                 if found else "nothing it is sure of yet, so it will ask you one short question.")})
         plan_text = self._plan_text(w)
         if plan_text:
@@ -190,7 +191,11 @@ class Game:
                 if it["iv"] in C.INTERVENTIONS and k not in seen.get("items", {}):
                     spec = C.INTERVENTIONS[it["iv"]]
                     mine = p.get("why_for_them", {}).get(it["iv"])
-                    lines.append(f"    - why: {mine or spec['mechanism']} (approach: {spec['function']})")
+                    link = trail._link(it["iv"], trail.hypotheses(w, eid))
+                    if link["barrier"]:
+                        lines.append(f"    - because: {link['barrier']} (COM-B: {link['component']}), so this, which "
+                                     f"works by {link['how'] or spec['function']}")
+                    lines.append(f"    - how it should help: {mine or spec['mechanism']}")
         seen["items"], seen["note"] = now, note
         return "\n".join(lines)
 
@@ -417,8 +422,12 @@ class Game:
                                  "what": lab(a.get("intervention", "")) if a.get("intervention") != "checkin"
                                  else "Check-in call", "text": msg.get("text", "") if isinstance(msg, dict) else "",
                                  "customer_draft": msg.get("customer_draft", "") if isinstance(msg, dict) else ""})
+        # 14 Dec 2026: the decision trail (why), every action labelled with who acted, and the memory.
+        tr = trail.decision_trail(w, eid, you=True) if w.state.get("segments") else None
         return {"week": w.state.get("measure", {}).get("week", 0), "plan": plan, "plan_note": p.get("note", ""),
-                "checks": checks, "approvals": approvals, "sent": sent, "eko": eko}
+                "checks": checks, "approvals": approvals, "sent": sent, "eko": eko,
+                "trail": tr, "actions": tr["actions"] if tr else [], "modes": trail.MODES,
+                "memory": trail.memory_view(w, eid) if w.state.get("profiles") else None}
 
     # ------------------------------------------------------------------ the result
     def result(self):
