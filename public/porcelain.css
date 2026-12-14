@@ -45,7 +45,7 @@
 .k-finding p, .k-finding strong { color: #F1E4EC; }
 .k-counts { gap: 10px; background: none; border: 0; border-radius: 0; overflow: visible; }
 .k-count { border: 1px solid #E8DCCF; border-radius: 18px; padding: 14px 16px; }
-.k-count strong { font: 600 2.25rem/1.05 var(--sans); color: #3E1C3A; font-variant-numeric: tabular-nums; }
+.k-count strong { font: 600 2rem/1.05 var(--sans); color: #3E1C3A; font-variant-numeric: tabular-nums; }
 .k-count span { font-size: var(--fs-xs); margin-top: 4px; }
 .k-col h3 { font-size: var(--fs-xl); }
 .k-tile { border-radius: 18px; padding: 14px 16px; transition: border-color .15s, box-shadow .15s, transform .15s; }

@@ -19,7 +19,7 @@
   --sans: 'EB Garamond', Garamond, Georgia, serif;
   /* one size scale (Garamond runs small, so the steps start at 14 px) */
   --fs-xs: .875rem; --fs-sm: 1rem; --fs-md: 1.125rem; --fs-lg: 1.25rem; --fs-xl: 1.625rem;
-  --fs-h3: 1.75rem; --fs-h2: clamp(1.875rem, 3vw, 2.25rem); --fs-h1: clamp(2.375rem, 4.2vw, 3.25rem);
+  --fs-h3: 1.5rem; --fs-h2: clamp(1.5rem, 2.2vw, 1.875rem); --fs-h1: clamp(1.875rem, 3vw, 2.375rem);
   /* one spacing scale (4 px steps) */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --gutter: 40px;
   --r: 18px; --r-lg: 24px;
@@ -191,7 +191,7 @@ label.lbl { display: block; font-weight: 700; margin: 16px 0 6px; font-size: var
 /* ---------------------------------------------------------------- results, metrics, tables, charts */
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
 .metric { padding: 18px 20px; }
-.metric .v { font: 600 2.5rem/1.05 var(--sans); color: var(--plum); font-variant-numeric: tabular-nums; }
+.metric .v { font: 600 2.25rem/1.05 var(--sans); color: var(--plum); font-variant-numeric: tabular-nums; }
 .metric .k { font-weight: 700; margin-top: 8px; }
 .metric .h { font-size: var(--fs-sm); color: var(--muted); margin-top: 4px; }
 .tbl { overflow-x: auto; margin: 12px 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
@@ -275,14 +275,14 @@ button:focus-visible, a:focus-visible, .tabs button:focus-visible, .k-tile:focus
 /* ---------------------------------------------------------------- overview dashboard (format B): finding → numbers → way in */
 .ov-hero { padding: var(--s6) var(--s6) var(--s5); border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .ov-hero .kick { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 700; color: var(--muted); margin: 0 0 10px; }
-.ov-hero h1 { max-width: 30ch; margin-bottom: .3em; }
+.ov-hero h1 { max-width: 34ch; margin-bottom: .3em; }
 .ov-hero .lead { font-size: var(--fs-lg); color: #4E3C46; margin: 0; max-width: 66ch; }
 .ov-cta { display: flex; gap: var(--s3); flex-wrap: wrap; margin-top: var(--s5); }
 a.btn.primary { background: var(--plum); border-color: var(--plum); color: var(--cream); }
 a.btn.primary:hover { background: var(--plum-2); border-color: var(--plum-2); color: var(--cream); }
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s4); margin: var(--s5) 0; }
 .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4) var(--s5); display: flex; flex-direction: column; gap: 2px; }
-.kpi b { font: 600 2.75rem/1 var(--display); color: var(--plum); font-variant-numeric: tabular-nums; }
+.kpi b { font: 600 2.25rem/1 var(--display); color: var(--plum); font-variant-numeric: tabular-nums; }
 .kpi span { font-weight: 700; font-size: var(--fs-md); }
 .kpi small { color: var(--muted); font-size: var(--fs-sm); }
 .ov-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: var(--s5); align-items: start; }
@@ -299,4 +299,4 @@ a.btn.primary:hover { background: var(--plum-2); border-color: var(--plum-2); co
 .acts li b { font: 600 var(--fs-xl)/1 var(--display); color: var(--plum); text-align: right; font-variant-numeric: tabular-nums; }
 .acts li .caption { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 1020px) { .ov-grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 760px) { .ov-hero { padding: var(--s5) var(--s4); } .kpi b { font-size: 2.25rem; } }
+@media (max-width: 760px) { .ov-hero { padding: var(--s5) var(--s4); } .kpi b { font-size: 2rem; } }
