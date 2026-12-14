@@ -319,6 +319,46 @@ class Game:
         self.chat, self.chat_answers = [], []
         self.answer(resp)
 
+    # ------------------------------------------------------------------ week 4 without a model (14 Dec 2026)
+    @staticmethod
+    def midpoint_menu(ctx):
+        """The numbered options the worker reads out at week 4 when the help is not working (the same list
+        and words the model-led conversation shows), or '' when no other fix fits."""
+        from worker.llm import menu_text
+        opts = ctx.get("options") or []
+        return menu_text(opts, "Thank you for telling me. Would one of these suit you better?") if opts else ""
+
+    def answer_midpoint(self, text, working, pick=None):
+        """Answer the week-4 follow-up in offline mode. pick: the option number she chose from
+        midpoint_menu() ('0' = none of these), or None. A pick is recorded the way the model-led
+        conversation records it: the plan switches to that option and its reason is kept as hers."""
+        h = self.current()
+        ctx, text = h["ctx"], (text or "").strip()
+        resp = {"transcript": text, "working": bool(working)}
+        shown = f"{text}  \n*Is it helping? {'Yes' if working else 'No'}*" if text else \
+            f"*Is it helping? {'Yes' if working else 'No'}*"
+        self.events.append({"who": "you", "text": shown})
+        opts = ctx.get("options") or []
+        if pick is not None and opts and not working:
+            self.events.append({"who": "worker", "text": "**Assistant:** " + self.midpoint_menu(ctx)})
+            n = int(pick) if str(pick).isdigit() and 0 <= int(pick) <= len(opts) else 0
+            if n == 0:
+                self.events.append({"who": "you", "text": "0. None of these"})
+                self.events.append({"who": "worker", "text": "**Assistant:** Thank you for telling me. None of these "
+                                    "fit, so I will ask an Eko field agent to visit you and talk it through in person."})
+                resp["transcript"] = (text + " | " if text else "") + "none of the options fit"
+            else:
+                o = opts[n - 1]
+                self.events.append({"who": "you", "text": f"{n}. {o['label']}"})
+                self.events.append({"who": "worker", "text": f"**Assistant:** Thank you. We will switch to this: "
+                                    f"{o['label']}. I will send you the details, and nothing goes to your customers "
+                                    "without your OK."})
+                resp.update({"swap_to": o["id"], "chosen": [o["id"]], "by": "keypad",
+                             "barriers": [{"id": o["reason"], "confidence": 0.8,
+                                           "evidence": f"chose option {n}: {o['label']}"}],
+                             "summary": f"At week 4 the help was not working; she chose: {o['label']}."})
+        self.answer(resp)
+
     # ------------------------------------------------------------------ what the worker did, for the activity panel
     def activity(self):
         """Everything the worker did about this person so far, read from its own memory.

@@ -7,7 +7,7 @@
   "functions": {
     "api/*.py": {
       "includeFiles": "{worker/**,webapp/**,data/**,outputs/*.json,outputs/*.md,README.md}",
-      "maxDuration": 30
+      "maxDuration": 60
     }
   }
 }

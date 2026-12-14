@@ -121,7 +121,7 @@ def show_events(g):
                 st.markdown(e["text"])
         elif e["who"] == "worker":
             with st.chat_message("assistant", avatar=":material/call:"):
-                st.markdown(e["text"])
+                st.markdown(lines_md(e["text"]) if "0. None of these" in e["text"] else e["text"])
         elif e["who"] == "plan":
             with st.chat_message("assistant", avatar=":material/checklist:"):
                 st.markdown(e["text"])
@@ -275,14 +275,21 @@ def ask_you(g, h):
         question = "How is the help going? Have you been able to try it? What got in the way?"
         with st.chat_message("assistant", avatar=":material/call:"):
             st.markdown(f"**Assistant:** {question}")
-        with st.form(f"f_{h['id']}"):
-            text = st.text_area(f"Answer as {me}", height=90)
-            working = st.radio("Is it helping so far?", ["Yes", "No"], horizontal=True)
-            sent = st.form_submit_button("Send", type="primary")
-        if sent:
+        text = st.text_area(f"Answer as {me}", height=90, key=f"mt_{h['id']}")
+        working = st.radio("Is it helping so far?", ["Yes", "No"], horizontal=True, key=f"mw_{h['id']}")
+        pick = None
+        opts = ctx.get("options") or []
+        if working == "No" and opts:
+            # 14 Dec 2026: offline too, "not helping" brings the 2-3 numbered options that fit this person.
+            with st.chat_message("assistant", avatar=":material/call:"):
+                st.markdown("**Assistant:** Thank you for telling me. Would one of these suit you better?")
+            labels = {str(i): f"{i}. {o['label']}" for i, o in enumerate(opts, 1)} | {"0": "0. None of these"}
+            pick = st.radio("Say or press the number of the one you want", list(labels), index=None,
+                            format_func=labels.get, key=f"mp_{h['id']}",
+                            help="Leave it empty and the worker chooses for you.")
+        if st.button("Send", type="primary", key=f"ms_{h['id']}"):
             say_worker(g, f"Week-4 follow-up. {ctx['progress']} {question}")
-            g.answer({"transcript": text.strip(), "working": working == "Yes"},
-                     f"{text.strip()}  \n*Is it helping? {working}*" if text.strip() else f"*Is it helping? {working}*")
+            g.answer_midpoint(text, working == "Yes", pick)
             st.rerun()
 
     else:
@@ -386,21 +393,26 @@ def page_play():
                            format_func=lambda k: label[k])
         readers = ["mock"] + (["claude-cli"] if claude_cli_available() else []) + \
             (["gemini"] if gemini_owner_key() else [])
-        want = setting("EKO_LLM", "claude-cli").replace("_", "-")
+        want = setting("EKO_LLM", "gemini" if gemini_owner_key() and not claude_cli_available()
+                       else "claude-cli").replace("_", "-")
         reader = st.radio("Who reads your answers?", readers, index=readers.index(want) if want in readers else 0,
                           format_func=READERS.get,
                           help="Claude through Claude Code needs the `claude` command installed and signed in on the "
                                "computer running this app (run `claude` once in a terminal to sign in). It does not "
                                "work on a hosted site. If Claude cannot answer, the offline stand-in answers "
                                "and the page says so.")
-        if "claude-cli" not in readers:
+        if not gemini_owner_key() and not owner_key() and "claude-cli" not in readers:
+            st.warning("Offline mode: Gemini is not switched on for this site yet (the owner has not added "
+                       "GEMINI_API_KEY to the app's secrets). The built-in stand-in reads your answers, not a real "
+                       "language model, so expect a multiple-choice question when it is not sure.")
+        elif "claude-cli" not in readers and "gemini" not in readers:
             st.caption("Claude Code is not installed on the computer running this app, so the offline stand-in "
                        "reads your answers. On your own laptop: install Claude Code, run `claude` once to sign "
                        "in, then restart this app.")
         use_claude = False
         if owner_key() or reader in ("claude-cli", "gemini"):
             who = "Gemini" if reader == "gemini" else "Claude"
-            use_claude = st.toggle(f"Let {who} run the whole conversation", value=False,
+            use_claude = st.toggle(f"Let {who} run the whole conversation", value=reader == "gemini",
                                    help=f"{who} decides what to ask next, codes your reasons and words the help, "
                                         "using everything you said earlier. A reviewer step checks the help fits "
                                         "you. The rules still decide what is allowed. Slower: each turn takes a "

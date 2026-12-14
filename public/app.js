@@ -4,7 +4,7 @@
 "use strict";
 
 const $main = document.getElementById("main");
-const KEY = "eko-game-v1";
+const KEY = "eko-game-v2";
 
 // ------------------------------------------------------------------ tiny markdown renderer
 function esc(s) {
@@ -60,10 +60,11 @@ function md(src) {
     if (li) {
       flushPara();
       const indent = li[1].length, tag = /\d/.test(li[2]) ? "ol" : "ul";
+      const val = tag === "ol" ? ` value="${parseInt(li[2], 10)}"` : "";   // keep the numbers as written (0 = none of these)
       closeLists(indent);
       const top = lists[lists.length - 1];
-      if (top && top.indent === indent) out.push("</li><li>");
-      else { lists.push({ indent, tag }); out.push(`<${tag}><li>`); }
+      if (top && top.indent === indent) out.push(`</li><li${val}>`);
+      else { lists.push({ indent, tag }); out.push(`<${tag}><li${val}>`); }
       out.push(inline(li[3]));
       if (/\s{2}$/.test(li[3])) out.push("<br>");
       continue;
@@ -99,6 +100,7 @@ function bubble(who, html) {
 
 // ------------------------------------------------------------------ page: try a check-in
 let people = null;
+let gemini = { on: false, model: "" };
 let view = null;     // last answer from /api/checkin
 let busy = false;
 
@@ -109,18 +111,28 @@ async function pagePlay() {
   const game = loadGame();
   if (!game) {
     $main.innerHTML = head + `<div class="spinner">Loading the people you can play...</div>`;
-    try { people = people || (await api("/api/people")).people; }
+    try {
+      if (!people) { const d = await api("/api/people"); people = d.people; gemini = { on: !!d.gemini, model: d.model || "" }; }
+    }
     catch (e) { $main.innerHTML = head + `<div class="alert warn">${esc(e.message)}</div>`; return; }
     const opts = people.map((p) => `<option value="${esc(p.id)}" ${p.id === "P09" ? "selected" : ""}>${esc(p.id)}  ${esc(p.name)}: ${esc(p.business)} (${esc(p.path)})</option>`).join("");
+    const modeHtml = gemini.on
+      ? `<div class="radios"><label><input type="checkbox" id="usegem" checked> Let Gemini (${esc(gemini.model)}) run the conversation and read your answers</label></div>
+         <p class="caption">Gemini decides what to ask next, codes your reasons and words the help, using everything you said earlier. The rules still decide what is allowed. Each turn takes a few seconds. Untick it for the offline mode.</p>`
+      : `<div class="alert warn">Offline mode: Gemini is not switched on for this site yet (the owner has not added GEMINI_API_KEY in the Vercel settings). The built-in stand-in reads your answers, not a real language model, so expect a multiple-choice question when it is not sure.</div>`;
     $main.innerHTML = head + `<label class="lbl" for="who">Who do you want to play?</label><select id="who">${opts}</select>
-      <p class="caption">Running in the free keyword mode. It misses many free-text answers, so expect a multiple-choice question when it is not sure.</p>
+      ${modeHtml}
       <button class="primary" id="start">Start the check-in</button>`;
-    document.getElementById("start").onclick = () => { saveGame({ eid: document.getElementById("who").value, answers: [] }); view = null; pagePlay(); };
+    document.getElementById("start").onclick = () => {
+      const g = document.getElementById("usegem");
+      saveGame({ eid: document.getElementById("who").value, answers: [], mode: g && g.checked ? "gemini" : "offline", tape: [] });
+      view = null; pagePlay();
+    };
     return;
   }
   if (!view || view.eid !== game.eid || view._n !== game.answers.length) {
-    $main.innerHTML = head + `<div class="spinner">The worker is reading everyone's records...</div>`;
-    try { view = await api("/api/checkin", game); view._n = game.answers.length; }
+    $main.innerHTML = head + `<div class="spinner">${game.mode === "gemini" ? "Gemini is reading the records and starting the call..." : "The worker is reading everyone's records..."}</div>`;
+    try { view = await api("/api/checkin", game); view._n = game.answers.length; keepTape(game, view); }
     catch (e) { return showError(head, e); }
   }
   renderGame(head, view);
@@ -132,12 +144,16 @@ function showError(head, e) {
   document.getElementById("again").onclick = restart;
 }
 function restart() { saveGame(null); view = null; pagePlay(); }
+function keepTape(game, v) { if (v.tape) { game.tape = v.tape; saveGame(game); } }
 
 function renderGame(head, v) {
   const intro = v.intro;
   let html = head + `<div class="card">${md(intro.who)}
       <p><strong>What the worker saw in your last 12 weeks:</strong> ${inline(intro.saw)}<br><strong>So it put you on:</strong> ${inline(intro.path)}</p>
-      <div class="caption">The worker's goal: ${inline(intro.goal)}</div></div>
+      <div class="caption">The worker's goal: ${inline(intro.goal)}</div>
+      ${v.model_on ? `<div class="caption">Gemini mode on (${esc(v.model)}). The rules still decide what is allowed.</div>` : ""}
+      <div class="caption">Your answers are read by ${esc(v.reader || "the offline stand-in")}.</div></div>
+    ${v.note ? `<div class="alert warn">${esc(v.note)}</div>` : ""}
     <button id="over">Start over with someone else</button>`;
   html += `<div class="play"><div class="chat">`;
   for (const e of v.events) html += e.who === "note" ? `<div class="note">${md(e.text)}</div>` : bubble(e.who, md(e.text));
@@ -152,6 +168,13 @@ function questionHtml(q, me) {
   let h = `<div class="ask">`;
   if (q.title) h += `<h3>${esc(q.title)}</h3>`;
   if (q.info) h += `<div class="alert">${inline(q.info)}</div>`;
+  if (q.kind === "chat") {
+    for (const c of q.chat) h += bubble(c.who, md(c.text));
+    if (q.reasoning) h += `<p class="caption">Worker's reasoning: ${esc(q.reasoning)}</p>`;
+    if (q.finish) h += bubble("worker", md(q.say)) + `<div class="row"><div><button class="primary" id="cont">Continue</button></div></div>`;
+    else h += `<label class="lbl" for="t">${esc(q.label)}</label><textarea id="t"></textarea><div class="row"><div><button class="primary" id="send">Send</button></div></div>`;
+    return h + `<div id="err"></div></div>`;
+  }
   if (q.hint && q.kind === "live_checkin") h += `<p class="caption">${inline(q.hint)}</p>`;
   if (q.hint && q.kind === "approval") h += `<p class="caption">${inline(q.hint)}</p>`;
   h += bubble("worker", md(q.say));
@@ -174,6 +197,7 @@ function questionHtml(q, me) {
     h += `<label class="lbl" for="t">${esc(q.label)}</label><textarea id="t"></textarea>
       <label class="lbl">Is it helping so far?</label><div class="radios">
       <label><input type="radio" name="w" value="yes" checked> Yes</label><label><input type="radio" name="w" value="no"> No</label></div>
+      <div id="menu"></div>
       <div class="row"><div><button class="primary" id="send">Send</button></div></div>`;
   }
   return h + `<div id="err"></div></div>`;
@@ -185,12 +209,13 @@ async function send(answer) {
   if (busy) return;
   busy = true;
   document.querySelectorAll(".ask button").forEach((b) => (b.disabled = true));
-  document.getElementById("err").innerHTML = `<div class="spinner">The worker is carrying on...</div>`;
   const game = loadGame();
-  const next = { eid: game.eid, answers: [...game.answers, answer] };
+  document.getElementById("err").innerHTML = `<div class="spinner">${game.mode === "gemini" ? "Gemini is thinking..." : "The worker is carrying on..."}</div>`;
+  const next = { eid: game.eid, answers: [...game.answers, answer], mode: game.mode || "offline", tape: game.tape || [] };
   try {
     view = await api("/api/checkin", next);
     view._n = next.answers.length;
+    if (view.tape) next.tape = view.tape;
     saveGame(next);
     busy = false;
     pagePlay();
@@ -226,7 +251,7 @@ function wireQuestion(q) {
     const choice = () => document.querySelector("input[name=ch]:checked").value;
     const draw = () => {
       const c = choice();
-      extra.innerHTML = c === "reply" ? `<label class="lbl" for="t">Your reply (for example: yes / no, because ... / send it, but say ...)</label><input type="text" id="t"><p class="caption">Read by the offline stand-in on this site. Only a clear yes lets anything go out.</p>`
+      extra.innerHTML = c === "reply" ? `<label class="lbl" for="t">Your reply (for example: yes / no, because ... / send it, but say ...)</label><input type="text" id="t"><p class="caption">Read by ${esc(view && view.reader || "the offline stand-in")}. Only a clear yes lets anything go out.</p>`
         : c === "edit" ? `<label class="lbl" for="t">Type the message you want to send instead</label><textarea id="t"></textarea>`
         : c === "decline" ? `<label class="lbl" for="t">Why not? (one line)</label><input type="text" id="t">` : "";
     };
@@ -234,8 +259,26 @@ function wireQuestion(q) {
     draw();
     btn("send", () => (choice() === "reply" && !val("t")) ? warn("Please type a reply, even a short one.")
       : send({ kind: q.kind, choice: choice(), text: val("t") }));
+  } else if (q.kind === "chat") {
+    btn("cont", () => send({ kind: "chat_continue" }));
+    btn("send", () => val("t") ? send({ kind: "chat", text: val("t") }) : warn("Please type an answer, even a short one."));
   } else if (q.kind === "live_midpoint") {
-    btn("send", () => send({ kind: q.kind, text: val("t"), working: document.querySelector("input[name=w]:checked").value === "yes" }));
+    const working = () => document.querySelector("input[name=w]:checked").value === "yes";
+    const menu = document.getElementById("menu");
+    const opts = Object.entries(q.options || {});
+    const draw = () => {
+      // Not helping: the worker reads out 2-3 numbered options that fit this person, and 0 = none of these.
+      menu.innerHTML = !working() && opts.length ? bubble("worker", md("Thank you for telling me. Would one of these suit you better?")) +
+        `<div class="radios">` + opts.map(([k, t]) => `<label><input type="radio" name="pick" value="${esc(k)}"> ${esc(k)}. ${esc(t)}</label>`).join("") +
+        `<label><input type="radio" name="pick" value="0"> 0. None of these</label></div>
+        <p class="caption">On a real call you would say or press the number. Leave it empty and the worker chooses for you.</p>` : "";
+    };
+    document.querySelectorAll("input[name=w]").forEach((r) => (r.onchange = draw));
+    draw();
+    btn("send", () => {
+      const p = document.querySelector("input[name=pick]:checked");
+      send({ kind: q.kind, text: val("t"), working: working(), ...(p && !working() ? { pick: p.value } : {}) });
+    });
   }
 }
 
