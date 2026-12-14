@@ -2,7 +2,8 @@
 
 A. RulesClassifier       keyword rules (English + Hinglish). Free, instant, fully local.
 B. NaiveBayesClassifier  tiny bag-of-words model trained on labelled synthetic snippets. Free, local.
-C. LLMClassifier         Claude (Haiku 5.5 by default) via the Anthropic SDK. Optional; needs
+C. LLMClassifier         Claude (Haiku 5.5 by default) via the Anthropic SDK. (For Gemini and the other
+                         back ends see ModelClassifier below, which uses worker/llm_tasks.py.) Optional; needs
                          `pip install anthropic` and an API key. Text is PII-redacted before sending.
 
 All expose  .predict(text) -> {barrier: confidence}
@@ -294,15 +295,22 @@ class ModelClassifier:
     the rules (known ids only, confidence clamped, evidence redacted). Raises on any model error so that
     FallbackClassifier can fall back to keywords."""
 
-    def __init__(self, llm=None, provider=None, model=None):
+    def __init__(self, llm=None, provider=None, model=None, cache=False):
         from .llm_tasks import make_llm
         self.llm = llm or make_llm(provider, model)
         self.name = f"E_model_{self.llm.provider}" + ("" if self.llm.provider == "mock" else f"_{self.llm.model}")
+        # cache=True: a text already read is not sent again (Gemini's free tier allows few requests a minute)
+        self._cache = {} if cache else None
 
     def predict(self, text):
         from .llm_tasks import validate_barriers
+        if self._cache is not None and text in self._cache:
+            return dict(self._cache[text])
         out = self.llm.run("classify_barriers", {"text": text})
-        return {b: v["confidence"] for b, v in validate_barriers(out.get("barriers")).items()}
+        res = {b: v["confidence"] for b, v in validate_barriers(out.get("barriers")).items()}
+        if self._cache is not None:
+            self._cache[text] = res
+        return res
 
 
 class FallbackClassifier:

@@ -1,5 +1,5 @@
 {
-  "note": "E_model_mock is the OFFLINE STAND-IN for a language model, not a real model. Its scores show the pipeline works; they are not a measurement of Claude or GPT. Run with --llm claude or --llm openai (needs a key) for real numbers.",
+  "note": "E_model_mock is the OFFLINE STAND-IN for a language model, not a real model. Its scores show the pipeline works; they are not a measurement of Claude, GPT or Gemini. Run with --llm gemini (free key), --llm claude or --llm openai for real numbers.",
   "results": {
     "A_rules": {
       "paraphrases": {
@@ -268,7 +268,7 @@
         "exact": "17/40",
         "found_a_true_reason": "20/38",
         "false_alarms_on_no_reason": "1/2",
-        "ms_per_text": 0.1,
+        "ms_per_text": 0.08,
         "errors": [
           {
             "id": "X01",
@@ -334,7 +334,7 @@
         "exact": "11/30",
         "found_a_true_reason": "17/30",
         "false_alarms_on_no_reason": "-",
-        "ms_per_text": 0.15,
+        "ms_per_text": 0.12,
         "errors": [
           {
             "id": "P01",
@@ -399,7 +399,7 @@
         "exact": "15/30",
         "found_a_true_reason": "20/30",
         "false_alarms_on_no_reason": "-",
-        "ms_per_text": 0.18,
+        "ms_per_text": 0.1,
         "errors": [
           {
             "id": "P04",
@@ -472,7 +472,7 @@
         "exact": "165/185",
         "found_a_true_reason": "180/180",
         "false_alarms_on_no_reason": "0/5",
-        "ms_per_text": 0.07,
+        "ms_per_text": 0.05,
         "errors": [
           {
             "id": "80",
@@ -551,7 +551,7 @@
         "exact": "11/40",
         "found_a_true_reason": "10/38",
         "false_alarms_on_no_reason": "1/2",
-        "ms_per_text": 0.05,
+        "ms_per_text": 0.04,
         "errors": [
           {
             "id": "X02",
@@ -612,7 +612,7 @@
         "exact": "7/30",
         "found_a_true_reason": "7/30",
         "false_alarms_on_no_reason": "-",
-        "ms_per_text": 0.08,
+        "ms_per_text": 0.06,
         "errors": [
           {
             "id": "P01",
@@ -677,7 +677,7 @@
         "exact": "11/30",
         "found_a_true_reason": "11/30",
         "false_alarms_on_no_reason": "-",
-        "ms_per_text": 0.05,
+        "ms_per_text": 0.03,
         "errors": [
           {
             "id": "P01",
@@ -740,7 +740,7 @@
         "exact": "185/185",
         "found_a_true_reason": "180/180",
         "false_alarms_on_no_reason": "0/5",
-        "ms_per_text": 0.04,
+        "ms_per_text": 0.03,
         "errors": []
       }
     },
@@ -752,7 +752,7 @@
         "exact": "39/40",
         "found_a_true_reason": "38/38",
         "false_alarms_on_no_reason": "0/2",
-        "ms_per_text": 0.12,
+        "ms_per_text": 0.1,
         "errors": [
           {
             "id": "X22",
@@ -774,7 +774,7 @@
         "exact": "16/30",
         "found_a_true_reason": "18/30",
         "false_alarms_on_no_reason": "-",
-        "ms_per_text": 0.24,
+        "ms_per_text": 0.14,
         "errors": [
           {
             "id": "P01",
@@ -836,7 +836,7 @@
         "exact": "16/30",
         "found_a_true_reason": "22/30",
         "false_alarms_on_no_reason": "-",
-        "ms_per_text": 0.23,
+        "ms_per_text": 0.13,
         "errors": [
           {
             "id": "P03",
@@ -906,7 +906,7 @@
         "exact": "155/185",
         "found_a_true_reason": "150/180",
         "false_alarms_on_no_reason": "0/5",
-        "ms_per_text": 0.09,
+        "ms_per_text": 0.05,
         "errors": [
           {
             "id": "10",
@@ -967,7 +967,7 @@
         "exact": "38/40",
         "found_a_true_reason": "38/38",
         "false_alarms_on_no_reason": "1/2",
-        "ms_per_text": 0.12,
+        "ms_per_text": 0.1,
         "errors": [
           {
             "id": "X22",
@@ -997,7 +997,7 @@
         "exact": "16/30",
         "found_a_true_reason": "19/30",
         "false_alarms_on_no_reason": "-",
-        "ms_per_text": 0.27,
+        "ms_per_text": 0.19,
         "errors": [
           {
             "id": "P01",
@@ -1059,7 +1059,7 @@
         "exact": "18/30",
         "found_a_true_reason": "24/30",
         "false_alarms_on_no_reason": "-",
-        "ms_per_text": 0.21,
+        "ms_per_text": 0.16,
         "errors": [
           {
             "id": "P04",
@@ -1132,7 +1132,7 @@
         "exact": "185/185",
         "found_a_true_reason": "180/180",
         "false_alarms_on_no_reason": "0/5",
-        "ms_per_text": 0.09,
+        "ms_per_text": 0.07,
         "errors": []
       }
     }

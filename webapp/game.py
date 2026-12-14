@@ -124,7 +124,7 @@ class Game:
         return Worker(RUN, DATA, self.dir, options=self.opts)
 
     def drop_to_keywords(self, err):
-        self.events.append({"who": "note", "text": f"Claude is not available ({str(err)[:160]}). "
+        self.events.append({"who": "note", "text": f"{getattr(self.llm, 'label', 'The model')} is not available ({str(err)[:160]}). "
                                                    "Carrying on in free keyword mode."})
         self.llm = None
         self.opts.pop("llm", None)
@@ -220,13 +220,15 @@ class Game:
     def reader_name(self):
         return {"claude-cli": f"Claude ({self.reader.model}, through Claude Code on this computer)",
                 "claude": f"Claude ({self.reader.model}, API)", "openai": f"{self.reader.model}",
+                "gemini": f"Gemini ({self.reader.model}, API)",
                 "mock": "the offline stand-in (not a real language model)"}.get(self.reader.provider, self.reader.provider)
 
     def _note_fallbacks(self):
         n = getattr(self.reader, "fallbacks", 0)
         if n > self._fallbacks_seen and self._fallbacks_seen == 0:      # say it once; the result counts the rest
             self._fallbacks_seen = n
-            self.events.append({"who": "note", "text": "Claude could not answer just now "
+            name = "Gemini" if self.reader.provider == "gemini" else "Claude"
+            self.events.append({"who": "note", "text": f"{name} could not answer just now "
                                 f"({self.reader.last_error[:160]}), so the offline stand-in read your answer instead."
                                 + (" It will keep doing so for this game." if getattr(self.reader, "gave_up", False) else "")})
 
@@ -241,6 +243,7 @@ class Game:
         text = (text or "").strip()
         alts = self._worker()._decline_alternatives(self.eid)
         payload = {"request": h["question"], "draft": h["ctx"]["draft"].get("text", ""),
+                   "memory": self._worker().memory_context(self.eid),
                    "customer_draft": h["ctx"]["draft"].get("customer_draft", ""), "reply": text,
                    "alternatives": [{"id": a, "label": C.INTERVENTIONS[a]["label"]} for a in alts]}
         try:
@@ -251,7 +254,7 @@ class Game:
         by = getattr(self.reader, "answered_by", self.reader.provider)
         r["by"] = by
         self._note_fallbacks()
-        who = "Claude" if by.startswith("claude") else "the offline stand-in"
+        who = "Claude" if by.startswith("claude") else "Gemini" if by == "gemini" else "the offline stand-in"
         heard = {"approve": "you said yes", "decline": "you said no" + (f" because: {r['reason']}" if r["reason"] else ""),
                  "change_wording": "you said yes, with your own wording", "question": "you asked a question",
                  "unclear": "it could not tell whether you meant yes or no"}[r["intent"]]
@@ -280,7 +283,8 @@ class Game:
             return {"name": self.me, "business": self.profile["business_type"],
                     "location": f"{self.profile['location_type']}, {self.profile['state']}",
                     "language": ctx["language"], "path": ctx["path"], "why_calling": ctx["why_calling"],
-                    "dropped_service": ctx.get("dropped_service")}
+                    "dropped_service": ctx.get("dropped_service"), "profile": ctx.get("profile", {}),
+                    "memory": ctx.get("memory", "")}
         return {"name": self.me, **ctx}
 
     def claude_step(self, h, reply=None):
@@ -300,14 +304,16 @@ class Game:
 
     def claude_finish(self, h, out):
         answers = " | ".join(self.chat_answers)
+        by = getattr(self.llm, "provider", "claude")
+        chat = self.chat + [("assistant", out.get("say", ""))]      # kept in the worker's conversation memory
         if h["kind"] == "live_checkin":
             resp = {"transcript": answers, "barriers": out.get("barriers", []),
-                    "summary": out.get("summary", ""), "by": "claude"}
+                    "summary": out.get("summary", ""), "by": by, "chat": chat}
         else:
             resp = {"transcript": answers, "barriers": out.get("barriers", []),
                     "working": out.get("working"), "swap_to": out.get("swap_to"),
                     "message_to_entrepreneur": out.get("message_to_entrepreneur", ""),
-                    "summary": out.get("summary", ""), "by": "claude"}
+                    "summary": out.get("summary", ""), "by": by, "chat": chat}
         self.chat, self.chat_answers = [], []
         self.answer(resp)
 
@@ -399,9 +405,8 @@ class Game:
                             f"(p = {r['pooled_fisher_p_one_sided']}).")
         if self.llm is not None:
             u = self.llm.usage
-            out["lines"].append(f"Claude use this game: {u['calls']} calls, {u['input_tokens']} input and "
-                                f"{u['output_tokens']} output tokens" + (", counted against the signed-in Claude plan."
-                                if getattr(self.llm, "cli", None) else f", about ${self.llm.cost_usd():.3f} at list prices."))
+            out["lines"].append(f"{self.llm.label} use this game: {u['calls']} calls, {u['input_tokens']} input and "
+                                f"{u['output_tokens']} output tokens, {self.llm.cost_note()}.")
         if self.reader.provider != "mock":
             u = self.reader.usage
             out["lines"].append(f"Your answers were read by {self.reader_name()}: {u['calls']} answered calls"
