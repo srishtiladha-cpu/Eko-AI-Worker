@@ -5,6 +5,7 @@ export EKO_FAST_DB=1   # faster SQLite for batch runs
 cd "$(dirname "$0")"
 python3 data/generate.py          # reads data/personas.csv (the 30-person mix)
 python3 scenarios/run_scenarios.py
+python3 scenarios/group_view.py     # all 30 at a glance, each person's decision trail and memory (web apps)
 python3 scenarios/compare_models.py
 python3 scenarios/compare_classifiers.py   # keyword rules vs naive Bayes vs the language-model layer (offline stand-in)
 python3 scenarios/replan_demo.py           # the home tailor whose plan is changed at week 4

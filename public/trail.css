@@ -1,0 +1,100 @@
+/* The decision trail, action labels, memory panel and group view (k-* classes, webapp/render.py).
+   Shared by both apps: Vercel links this file, and the Streamlit app reads it into the page. */
+.k-badge { display: inline-flex; align-items: center; gap: .35em; flex: none; white-space: nowrap; font-size: .8rem; font-weight: 600;
+  line-height: 1; padding: .38em .6em; border-radius: 999px; border: 1px solid transparent; }
+.k-badge b { font-weight: 700; }
+.k-worker   { background: #0b5d63; color: #fff; border-color: #0b5d63; }
+.k-approved { background: #fff; color: #0b5d63; border-color: #0b5d63; }
+.k-handed   { background: #36454f; color: #fff; border-color: #36454f; }
+.k-waiting  { background: #fdf3dc; color: #6e4800; border-color: #d9a640; }
+.k-stopped  { background: #eef0f2; color: #4b5057; border-color: #c9ced3; }
+
+.k-legend { border: 1px solid var(--rule, #d9dde0); border-radius: 10px; padding: 12px 14px; background: var(--panel, #f2f5f5); margin: 0 0 14px; }
+.k-legend ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.k-legend li { display: grid; grid-template-columns: 13.5em minmax(0, 1fr); gap: 10px; align-items: center; font-size: .9rem; color: var(--muted, #555b63); }
+.k-legend.k-compact li { grid-template-columns: 1fr; gap: 2px; }
+.k-legend li > .k-badge { justify-self: start; }
+.k-kicker { margin: 0; font-size: .85rem; font-weight: 600; color: var(--ink, #14161a); }
+.k-muted { color: var(--muted, #555b63); }
+.k-small { font-size: .86rem !important; }
+.k-label { font-size: .75rem; font-weight: 600; color: var(--muted, #555b63); margin-right: .45em; }
+.k-comp { display: inline-block; font-size: .78rem; font-weight: 600; color: #0b5d63; background: #e3eff0; border-radius: 4px; padding: .12em .45em; white-space: nowrap; }
+.k-warn { color: #6e4800; background: #fdf3dc; border-radius: 6px; padding: 6px 10px; font-size: .9rem; }
+
+/* the trail: a vertical line of steps */
+.k-trail { list-style: none; margin: 0; padding: 0 0 0 22px; border-left: 2px solid #cfe1e2; }
+.k-step { position: relative; margin: 0 0 22px; }
+.k-step:before { content: ""; position: absolute; left: -29px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid #0b5d63; }
+.k-step h4 { margin: 0 0 6px; font-size: 1.02rem; font-family: inherit !important; font-weight: 700 !important; color: var(--ink, #14161a); letter-spacing: 0; }
+.k-step p { margin: 4px 0; }
+.k-list { margin: 4px 0; padding-left: 18px; } .k-list li { margin: 2px 0; }
+.k-hyp, .k-link, .k-review { border: 1px solid var(--rule, #d9dde0); border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: #fff; }
+.k-hyp-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+.k-conf { height: 6px; background: #e8ecee; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+.k-conf span { display: block; height: 100%; background: #0b5d63; border-radius: 3px; }
+.k-hyp blockquote { margin: 8px 0 2px; padding: 6px 10px; border-left: 3px solid #0b5d63; background: #f2f5f5; font-style: normal; color: var(--ink, #14161a); }
+.k-hyp cite { display: block; font-style: normal; font-size: .8rem; color: var(--muted, #555b63); margin-top: 2px; }
+.k-chain { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: stretch; margin-bottom: 6px; }
+.k-from, .k-to { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; }
+.k-from { background: #f2f5f5; } .k-to { background: #e3eff0; }
+.k-arrow { align-self: center; font-size: 1.3rem; color: #0b5d63; font-weight: 700; }
+.k-acts { list-style: none; margin: 4px 0; padding: 0; }
+.k-acts li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid #eceff1; }
+.k-acts li:last-child { border-bottom: 0; }
+.k-acts li > div { display: flex; flex-direction: column; min-width: 0; }
+.k-review-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.k-week { font-weight: 700; color: var(--ink, #14161a); }
+.k-pill { display: inline-block; white-space: nowrap; font-size: .76rem; font-weight: 600; border-radius: 999px; padding: .2em .6em; }
+.k-ok { background: #e3eff0; color: #0b5d63; } .k-behind { background: #fdf3dc; color: #6e4800; } .k-neutral { background: #eef0f2; color: #4b5057; }
+
+/* memory */
+.k-scroll { overflow-x: auto; }
+.k-table { border-collapse: collapse; width: 100%; font-size: .86rem; background: #fff; }
+.k-table th, .k-table td { border-bottom: 1px solid #e3e7ea; border-top: 0; border-left: 0; border-right: 0; padding: 6px 8px; text-align: left; vertical-align: top; }
+.k-table th { font-weight: 600; color: var(--muted, #555b63); background: #f7f9f9; }
+.k-table tr.k-old td { color: #8a9097; text-decoration: line-through; }
+.k-facts { list-style: none; margin: 4px 0; padding: 0; }
+.k-facts li { padding: 6px 0; border-bottom: 1px solid #eceff1; }
+.k-facts li span { display: block; }
+.k-facts li.k-old { color: #8a9097; }
+.k-said { list-style: none; margin: 4px 0; padding: 0; }
+.k-said li { padding: 6px 0; border-bottom: 1px solid #eceff1; }
+.k-said p { margin: 2px 0 0; }
+.k-who { font-weight: 600; margin-right: 8px; text-transform: capitalize; }
+h5 { font-size: .95rem; margin: 16px 0 6px; }
+pre { white-space: pre-wrap; }
+
+/* the whole group */
+.k-finding { border-top: 4px solid #0b5d63; padding-top: 10px; margin: 6px 0 18px; }
+.k-finding h2 { margin: 0 0 6px; font-size: clamp(1.6rem, 3.2vw, 2.4rem); line-height: 1.12; }
+.k-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1px; background: var(--rule, #d9dde0); border: 1px solid var(--rule, #d9dde0); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+.k-count { background: #fff; padding: 10px 12px; display: flex; flex-direction: column; }
+.k-count strong { font-size: 1.7rem; line-height: 1.1; color: #0b5d63; }
+.k-count span { font-size: .82rem; color: var(--muted, #555b63); }
+.k-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; margin-bottom: 18px; }
+.k-two h3 { font-size: 1.15rem; margin: 0 0 8px; }
+.k-totals { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.k-totals li { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eceff1; padding-bottom: 6px; }
+.k-totals strong { font-size: 1.3rem; }
+.k-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.k-col h3 { font-size: 1.1rem; margin: 0; }
+.k-tile { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: #fff; border: 1px solid var(--rule, #d9dde0);
+  border-radius: 10px; padding: 10px 12px; margin: 8px 0; cursor: default; }
+button.k-tile { cursor: pointer; } button.k-tile:hover, button.k-tile:focus-visible { border-color: #0b5d63; box-shadow: 0 0 0 2px #e3eff0; outline: none; }
+button.k-tile.k-on { border-color: #0b5d63; box-shadow: 0 0 0 2px #0b5d63; }
+.k-tile.k-hold { border-style: dashed; background: #fafbfb; }
+.k-tile p { margin: 3px 0; }
+.k-tile-top { display: flex; gap: 8px; align-items: baseline; }
+.k-id { font-size: .78rem; font-weight: 700; color: var(--muted, #555b63); }
+.k-status { font-size: .85rem; font-weight: 600; }
+.k-flag { font-size: .72rem; font-weight: 600; color: #6e4800; background: #fdf3dc; border-radius: 4px; padding: .1em .4em; margin-left: 4px; }
+.k-tile-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.k-dot { font-size: .72rem; font-weight: 700; border-radius: 4px; padding: .12em .4em; border: 1px solid transparent; }
+.k-res { margin-left: auto; font-size: .78rem; color: var(--muted, #555b63); }
+.k-res.k-ok { background: none; color: #0b5d63; font-weight: 600; }
+@media (max-width: 900px) { .k-cols, .k-two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .k-chain { grid-template-columns: minmax(0, 1fr); } .k-arrow { transform: rotate(90deg); justify-self: start; } .k-legend li { grid-template-columns: 1fr; gap: 2px; } }
+
+/* the Streamlit page sets its own paragraph size; keep the cards and the trail compact in both apps */
+.k-tile p { font-size: .92rem !important; line-height: 1.45 !important; margin: 3px 0 !important; }
+.k-step p, .k-step li, .k-said p, .k-facts li { font-size: .95rem; line-height: 1.5; }
