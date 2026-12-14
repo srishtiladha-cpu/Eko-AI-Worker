@@ -451,8 +451,8 @@ function chartSvg(series, unit) {
   }
   series.week.forEach((w, i) => (grid += `<text x="${x(i)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="#6F5B63">${w}</text>`));
   grid += `<text x="${(L + W - R) / 2}" y="${H - 1}" font-size="11" text-anchor="middle" fill="#6F5B63">week</text>`;
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)} each week">${grid}${line(series["Holdout average"], "#C9B6AA")}${line(series.You, "#4B2346")}</svg>
-    <div class="legend"><span><i style="background:#4B2346"></i>You</span><span><i style="background:#C9B6AA"></i>Holdout average (no help)</span></div></div>`;
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unit)} each week">${grid}${line(series["Holdout average"], "#C9B6AA")}${line(series.You, "#3E1C3A")}</svg>
+    <div class="legend"><span><i style="background:#3E1C3A"></i>You</span><span><i style="background:#C9B6AA"></i>Holdout average (no help)</span></div></div>`;
 }
 
 function resultHtml(v) {
@@ -591,6 +591,43 @@ async function pageGroup(pick) {
   show(start, !!pick);
 }
 
+// ------------------------------------------------------------------ page: overview (format B, 14 Dec 2026)
+// The landing page: the finding first, then the numbers behind it, then a way in. Same run as "All 30".
+async function pageOverview() {
+  $main.innerHTML = `<div class="spinner">Loading the overview...</div>`;
+  try { groupData = groupData || await api("/api/group"); } catch (e) { $main.innerHTML = `<div class="alert warn">${esc(e.message)}</div>`; return; }
+  const o = groupData.overview, c = o.counts, pl = o.pooled;
+  const [tMet, tN] = String(pl.treated).split("/"), [hMet, hN] = String(pl.holdout).split("/");
+  const kpi = (v, k, sub, tone) => `<div class="kpi ${tone || ""}"><b>${esc(v)}</b><span>${esc(k)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
+  const bar = (x) => {
+    const w = x.share == null ? 0 : Math.round(x.share * 100);
+    return `<li class="pbar"><div class="pbar-h"><b>${esc(x.path.replace(/^Path \d+:\s*/, ""))}</b><span>${esc(x.value)} <em>of ${esc(x.target)} target</em></span></div>
+      <div class="pbar-t" role="img" aria-label="${w}% of the way to the target"><i style="width:${w}%"></i></div>
+      <p class="caption">${esc(x.measure)} · ${esc(x.n)} people · ${x.met ? "target met" : "target not met"}</p></li>`;
+  };
+  const acts = o.actions.map((a) => `<li><span class="k-badge k-${esc(a.mode)}">${esc(a.label)}</span><b>${a.n}</b><p class="caption">${esc(a.means)}</p></li>`).join("");
+  $main.innerHTML = `<section class="ov-hero">
+      <p class="kick"><span class="dot"></span>One simulated 8-week run · all 30 entrepreneurs</p>
+      <h1>${esc(tMet)} of ${esc(tN)} people Eko helped met their own target. <span class="hl">${esc(hMet)} of ${esc(hN)}</span> without help did.</h1>
+      <p class="lead">${esc(o.design)} The difference is ${pl.significant ? "" : "not "}statistically significant (p = ${Number(pl.p).toFixed(2)}), so read it as a direction, not proof.</p>
+      <div class="ov-cta"><a class="btn primary" href="#play">Try a check-in</a><a class="btn" href="#group">See all 30</a></div>
+    </section>
+    <div class="kpis">
+      ${kpi(c.helped, "offered help", `${c.holdout} held out for comparison`)}
+      ${kpi(c.routed, "routed to the Eko team", "reason outside their control")}
+      ${kpi(c.escalated, "escalated to the Eko team", "")}
+      ${kpi(c.replanned, "plan changed at a review", "")}
+    </div>
+    <div class="ov-grid">
+      <section class="card"><h2>Results by path</h2><p class="caption">How far each path got towards its 8-week target, compared with the holdout.</p><ul class="pbars">${o.paths.map(bar).join("")}</ul>
+        <a href="#results">All saved results</a></section>
+      <section class="card"><h2>Who acted</h2><p class="caption">Every action across the ${esc(c.helped)} people offered help.</p><ul class="acts">${acts}</ul>
+        <a href="#group">Open anyone's decision trail</a></section>
+    </div>
+    <p class="caption">Also: ${c.no_consent} not contacted (no consent) and ${c.exit} reasoned exit where Eko stopped nudging. Synthetic data; nothing here is a real person.</p>`;
+  announce("Overview loaded");
+}
+
 async function pageAbout() {
   $main.innerHTML = `<div class="spinner">Loading...</div>`;
   const top = hero("About the prototype", "How the Eko Growth Worker is built, how to run it, and what it found.", "Prototype · version 2");
@@ -602,13 +639,13 @@ async function pageAbout() {
 }
 
 // ------------------------------------------------------------------ router
-const pages = { play: pagePlay, group: pageGroup, results: pageResults, about: pageAbout };
+const pages = { overview: pageOverview, play: pagePlay, group: pageGroup, results: pageResults, about: pageAbout };
 function route() {
-  const [p, arg] = (location.hash || "#play").slice(1).split("/");
-  const page = pages[p] ? p : "play";
+  const [p, arg] = (location.hash || "#overview").slice(1).split("/");
+  const page = pages[p] ? p : "overview";
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.dataset.page === page));
   document.querySelectorAll("nav a[data-page]").forEach((a) => (a.dataset.page === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  if (page !== "play") setCtx(`<span class="title">${{ group: "All 30 entrepreneurs", results: "Results", about: "About the prototype" }[page]}</span>`);
+  if (page !== "play") setCtx(`<span class="title">${{ overview: "Overview", group: "All 30 entrepreneurs", results: "Results", about: "About the prototype" }[page]}</span>`);
   $main.classList.toggle("wide", page === "play" || page === "group");
   window.scrollTo(0, 0);
   pages[page](arg);
