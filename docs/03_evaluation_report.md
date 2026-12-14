@@ -14,6 +14,16 @@ interventions work on real entrepreneurs. That needs a field pilot.
    with a stand-in that returns scripted answers.
 2. The LLM rows of the model comparison (`python scenarios/compare_models.py --llm`).
 
+**Update, 11 Dec 2026.** Three additions, explained in plain words in
+[`08_personalisation_llm_replanning.md`](08_personalisation_llm_replanning.md): fixes checked against the
+person's profile, a language-model layer for reading reasons and diagnosing (offline stand-in by default; Claude
+Haiku 5.5 or gpt-4.1-mini pluggable), and progress reviews at weeks 2, 4 and 6 that re-plan when someone is
+behind twice in a row. Every file in `outputs/` was regenerated. The S1 goal numbers below did not change (3.0
+points, 4.6%, 25%, p = 0.23); understanding improved slightly (top reason right 80%, COM-B 83%, match 92%) with
+fewer keypad questions (11 instead of 19). Sections 3 and 4 show the new 200-world and ablation numbers. The
+side-by-side reading comparison is in `outputs/classifier_comparison.md` and the re-planning demo in
+`outputs/replan_demo.md`.
+
 ## How effectiveness is evaluated
 
 | Layer | Metric | Why it matters |
@@ -94,9 +104,11 @@ Same people, different chance (`outputs/many_worlds.md`).
 | Metric | Mean | Worlds meeting the target |
 |---|---|---|
 | Path 1 repeat lift (target 5 points) | 4.2 points | 18% |
-| Path 2 sales lift (target 5%) | 6.3% | 77% |
-| Path 3 re-adoption (target 35%) | 18% (holdout 1%) | 12% |
-| Pooled test significant at 5% | | 7% |
+| Path 2 sales lift (target 5%) | 6.3% | 78% |
+| Path 3 re-adoption (target 35%) | 19% (holdout 1%) | 16% |
+| Pooled test significant at 5% | | 8% |
+
+Rerun 11 Dec 2026 with the new worker (6 Dec: 77%, 12% and 7% in the last three rows).
 
 Sensitivity: the re-adoption target is reached on average only if about 80% or more of people with a
 fixable reason return (at 80%: mean 34%, met in 54% of worlds; at 90%: mean 38%, met in 64%). The
@@ -107,11 +119,18 @@ reaches significance even when the help works; that is a sample-size limit, not 
 
 | Worker variant | Repeat lift | Sales lift | Re-adoption | Match rate |
 |---|---|---|---|---|
-| V0 Path only (ignores what people say) | 1.8 points | 5.0% | 14% | 19% |
-| V1 Reads answers with keyword rules, never asks | 2.7 points | 4.9% | 14% | 24% |
-| **V2 Full worker: V1 + asks one keypad question when unsure + week-4 review** | **4.3 points** | **6.5%** | **19%** | 91% |
-| V3 Full worker without the week-4 review | 4.3 points | 6.5% | 19% | 91% |
+| V0 Path only (ignores what people say) | 2.3 points | 4.7% | 16% | 37% |
+| V1 Reads answers, never asks | 3.5 points | 6.2% | 17% | 59% |
+| **V2 Full worker: V1 + asks one keypad question when unsure + profile check + progress reviews** | **4.3 points** | **6.5%** | **19%** | 92% |
+| V3 Full worker without progress reviews | 4.3 points | 6.5% | 19% | 91% |
 | V4 Perfect knowledge of reasons (upper bound) | 4.3 points | 6.4% | 20% | 100% |
+| V5 Full worker without the profile check (added 11 Dec) | 4.0 points | 6.5% | 19% | 92% |
+| V6 Full worker reading with keywords only (added 11 Dec) | 4.3 points | 6.5% | 19% | 92% |
+| V7 Harder world: shared or keypad phones cannot use phone-based help (assumption) | 2.9 points | 6.1% | 19% | 92% |
+| V8 Same harder world, no progress reviews | 2.5 points | 6.1% | 19% | 91% |
+
+Rerun 11 Dec 2026. V0 and V1 now read answers through the language-model layer (offline stand-in with keyword
+fallback); on 6 Dec, with keywords only, they gave 1.8 / 2.7 points and match rates of 19% / 24%.
 
 What this says:
 1. **Asking one simple question was the biggest lever**: it took the match rate from 24% to 91% and
@@ -119,8 +138,12 @@ What this says:
 2. **Asking gets close to perfect knowledge** (V2 ≈ V4), so a better text reader could only make the
    batch run cheaper in questions, not more effective. Its value is fewer questions and a more natural
    conversation, which matters for adoption.
-3. **The week-4 review added nothing in batch runs** (V2 = V3). Its value shows only in interactive
-   mode, where the person can give a new reason.
+3. **Progress reviews add nothing in the normal simulated world** (V2 ≈ V3): the keypad question at
+   the start already fixes most wrong reasons. They help when the first plan cannot be used for a reason
+   only the person knows (V7 vs V8: +2.9 vs +2.5 points), and in the scripted tailor demo (+6.4 vs +1.9
+   points in weeks 5 to 8).
+4. **The profile check helps in the simulator** (V2 4.3 vs V5 4.0 points), but only because the simulator
+   assumes an unsuitable fix works like a fix for the wrong reason.
 
 ## 5. Reading reasons from text
 
@@ -169,6 +192,7 @@ well. It was not run against the real API, to avoid the cost of a key.**
 | The default persona (Mithu) never improved | Mithu was in the simulator's random "ignores advice" group | In interactive mode the player's choices stand |
 | Plans added fixes for reasons nobody gave | Audit: path defaults added even when a reason was known | Defaults only when no reason is known (ablation match rate rose from 82% to 91%; mean lifts fell slightly) |
 | The batch week-4 review became a no-op after that change | 0 swaps and 0 escalations in S1 | Fixed: when nothing else fits, it escalates to a field agent (10 in S1) |
+| The week-4 review still never changed a plan; fixes ignored the person's situation (a home tailor got a market-day message) | Srishti's review, 11 Dec | Progress reviews every 2 weeks that diagnose and re-plan; fixes checked against the profile (doc 08) |
 | Keyword rules miss most everyday wording and Hinglish | 31% of fresh answers understood; F1 0.42 on the test set | Claude mode; next: native-speaker keyword lists per language |
 | Naive Bayes did not generalise | F1 0.32: it learns words, not meaning | Kept rules; documented in the learning note |
 | The re-adoption target looked reachable | Sweep shows 35% needs about 80% of fixable people to return | Labelled a stretch target |
@@ -182,5 +206,6 @@ well. It was not run against the real API, to avoid the cost of a key.**
    The effect sizes here are guesses.
 3. Native-language voice: translate, record and test scripts with native speakers.
 4. Bundle approvals into one weekly voice note per entrepreneur.
-5. Replace the fixed week-4 rule with an evidence threshold that allows for noise.
+5. Tune the progress-review threshold against noise and against how often people want to be asked (17
+   progress questions in S1 is a lot), and add phone-free fixes for market sellers and keypad-phone users.
 6. Add time-outs for unanswered handoffs (a `proceed_if_pending` option exists, untested at scale).

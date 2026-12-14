@@ -1,0 +1,40 @@
+{"id": "X01", "labels": ["care_time"], "text": "By the time I finish cooking and getting the little ones off to school, half the day is gone."}
+{"id": "X02", "labels": ["care_time"], "text": "My mother-in-law is bedridden, so I can only sit at the machine late at night."}
+{"id": "X03", "labels": ["fear_contact"], "text": "I feel shy calling people again and again, they will think I am begging."}
+{"id": "X04", "labels": ["fear_contact"], "text": "Once a customer stops coming I just let it be, I never phone them to ask why."}
+{"id": "X05", "labels": ["fear_digital_payments"], "text": "My neighbour lost two thousand rupees through one of those QR codes, so I take only notes now."}
+{"id": "X06", "labels": ["fear_digital_payments"], "text": "What if the money goes from my phone and never reaches me? I don't trust UPI."}
+{"id": "X07", "labels": ["no_remote_ordering"], "text": "People want things dropped at their door but I cannot leave the counter."}
+{"id": "X08", "labels": ["no_remote_ordering"], "text": "Regulars who work late can't reach me to book anything, they must walk over."}
+{"id": "X09", "labels": ["no_records"], "text": "I keep everything in my head, so I never know who still has to pay me."}
+{"id": "X10", "labels": ["no_records"], "text": "At the end of the month I can't say how much I made or what ran out."}
+{"id": "X11", "labels": ["fear_trying_new"], "text": "If I bring something different, my old customers may not like it and go away."}
+{"id": "X12", "labels": ["fear_trying_new"], "text": "Charging even five rupees more feels risky, they will go to the next stall."}
+{"id": "X13", "labels": ["doubts_new_practice"], "text": "Such modern methods are for big city businesses, not for a small woman in a village."}
+{"id": "X14", "labels": ["doubts_new_practice"], "text": "I have done it my way for twenty years, I don't see how changing will help me."}
+{"id": "X15", "labels": ["app_confidence"], "text": "My grandson set it all up and now he is in Pune, I don't know which button to press."}
+{"id": "X16", "labels": ["app_confidence"], "text": "The screens keep changing and I cannot read English well, so I gave up on it."}
+{"id": "X17", "labels": ["lost_trust"], "text": "I applied last year and nobody ever got back to me, why would I waste time again?"}
+{"id": "X18", "labels": ["lost_trust"], "text": "They turned our group down without telling us why. Those schemes are only for people who know someone."}
+{"id": "X19", "labels": ["paperwork_travel"], "text": "Each time they want one more document and it means a whole day on the bus to town."}
+{"id": "X20", "labels": ["paperwork_travel"], "text": "Filling all those pages is too much, and the branch is two hours away."}
+{"id": "X21", "labels": ["account_not_own"], "text": "Everything is under my husband, he keeps the passbook and decides what we spend."}
+{"id": "X22", "labels": ["account_not_own"], "text": "The papers are in my father-in-law's name so I cannot operate it myself."}
+{"id": "X23", "labels": ["working_capital"], "text": "When a big order comes I cannot buy the material in advance, there is nothing saved."}
+{"id": "X24", "labels": ["working_capital"], "text": "The shelves are half empty because I have no cash to restock."}
+{"id": "X25", "labels": ["single_buyer"], "text": "Whatever rate the middleman gives, I have to accept it, there is nobody else to sell to."}
+{"id": "X26", "labels": ["single_buyer"], "text": "The contractor decides how much he pays per piece and how many pieces I get."}
+{"id": "X27", "labels": ["platform_competition"], "text": "Since the delivery apps came, young people get groceries in ten minutes for less."}
+{"id": "X28", "labels": ["platform_competition"], "text": "The big supermarket on the main road sells the same things for less than my cost."}
+{"id": "X29", "labels": ["supply_delays"], "text": "The wholesaler sends goods late, so customers find my stall empty and go elsewhere."}
+{"id": "X30", "labels": ["supply_delays"], "text": "Spares come after two or three weeks, customers don't wait that long."}
+{"id": "X31", "labels": ["shrinking_demand"], "text": "Hardly anyone gets clothes stitched any more, they all buy readymade."}
+{"id": "X32", "labels": ["shrinking_demand"], "text": "Each season there are fewer people asking for this work."}
+{"id": "X33", "labels": ["network_failure"], "text": "The phone shows no bars in the market, so the payment just keeps spinning."}
+{"id": "X34", "labels": ["network_failure"], "text": "Half the time the transaction gets stuck because the internet is so weak here."}
+{"id": "X35", "labels": ["channel_unprofitable"], "text": "After their cut and the courier charges nothing was left, so I stopped selling there."}
+{"id": "X36", "labels": ["channel_unprofitable"], "text": "Selling on the site cost me more than I earned, my own customers pay better."}
+{"id": "X37", "labels": [], "text": "Business is fine, Diwali was good this year."}
+{"id": "X38", "labels": [], "text": "I am not shy at all and I have plenty of time these days."}
+{"id": "X39", "labels": ["care_time", "fear_contact"], "text": "Looking after my sick father takes my mornings, and I feel awkward ringing customers who stopped coming."}
+{"id": "X40", "labels": ["working_capital", "supply_delays"], "text": "I cannot afford to stock up, and the distributor is always late anyway."}

@@ -45,8 +45,11 @@ GOAL = {
     ],
     "baseline_weeks": 12,
     "intervention_weeks": 8,
-    "review_week": 4,                       # mid-point: swap interventions that show no movement
-    "self_report_weeks": [4, 8],            # path-3 check-ins where re-adoption is self-reported
+    "review_week": 4,                       # mid-point check-in with a person playing in interactive mode
+    # Progress reviews (added 11 Dec 2026): every 2 weeks the worker compares each person's actual
+    # change with where they should be by now. Behind at two reviews in a row -> diagnose and re-plan.
+    "review_weeks": [2, 4, 6],
+    "self_report_weeks": [2, 4, 6, 8],      # path-3 check-ins where re-adoption is self-reported
 }
 
 # Holdout: 2 entrepreneurs per path, chosen at random with a fixed seed (6 of 30 = 20%).
@@ -160,24 +163,60 @@ LIVE_CLARIFY_EXTRA = ["shrinking_demand", "fear_contact", "care_time", "working_
                       "network_failure"]
 
 # ---------------------------------------------------------------------------
+# 3b. Who the person is (added 11 Dec 2026, for personalisation). Read from the business type in
+#     the records, never guessed from the interview. First matching pattern wins.
+#       home    works from home and customers come to them or order ahead (tailor, tiffin, papad)
+#       market  sells from a stall or cart in a market or on the street (weekly haat, vegetables)
+#       shop    a fixed shop or workshop with opening hours
+#       visits  goes to the customer (electrician, plumber)
+#     made_to_order: makes each order for a customer (stitching, tiffin, furniture), so orders can be
+#     booked ahead. sells_to_buyer: sells most output to one buyer or trader, not to the public.
+# ---------------------------------------------------------------------------
+WORKPLACE_RULES = [
+    (r"home-based|home meals|tiffin|papad|pickles|handloom|weaving|mushroom|online pickle|bamboo|cane|snacks supplier", "home"),
+    (r"stall|cart|vendor|weekly market|haat", "market"),
+    (r"electric|plumb", "visits"),
+    (r".", "shop"),
+]
+MADE_TO_ORDER = r"tailor|embroider|zardosi|tiffin|carpentry|furniture|weaving|catering|canteen"
+SELLS_TO_BUYER = r"zardosi|embroidery|handloom|weaving|bamboo|cane|dairy collection|snacks supplier|papad"
+
+# ---------------------------------------------------------------------------
 # 4. Interventions. Function = BCW intervention function allowed for that COM-B gap by the
 #    paper's Table 2 (restriction and coercion ruled out; incentives only with approval).
 #    EAST = how the message is shaped. Tier = who must approve.
+#    suits (added 11 Dec 2026): who the fix makes sense for. "workplace" lists the places it fits
+#    (missing = everyone); "made_to_order": True = only for people who make each order;
+#    "not_for_buyer_sellers": True = not for people who sell everything to one buyer.
+#    needs_phone: the person must use a phone themselves during the day (send drafts, take orders).
 # ---------------------------------------------------------------------------
 INTERVENTIONS = {
     "order_planner": {
         "label": "Weekly voice-set order list with delivery dates that can actually be met",
-        "targets": ["care_time"], "function": "environmental restructuring", "east": "Easy + Timely",
+        "targets": ["care_time"], "function": "environmental restructuring", "east": "Easy + Timely", "needs_phone": True,
         "mechanism": "Planning around fixed care hours removes the missed-deadline cue that drives regulars away.",
         "tool": "send_entrepreneur_tip", "tier": "AUTO"},
     "market_day_alert": {
         "label": "Tell regulars which market days to expect them, the evening before",
         "targets": ["care_time"], "function": "environmental restructuring", "east": "Timely",
+        "suits": {"workplace": ["market"]}, "needs_phone": True,
         "mechanism": "Regulars can find the seller on the days they can attend, so fewer switch sellers.",
         "tool": "draft_customer_messages", "tier": "ENTREPRENEUR_APPROVAL"},
+    "preorder_whatsapp": {
+        "label": "Take orders ahead on WhatsApp from regular customers, with a ready-by date that fits the hours they can work",
+        "targets": ["care_time", "no_remote_ordering"], "function": "environmental restructuring + enablement",
+        "east": "Easy + Timely", "suits": {"workplace": ["home", "shop"], "made_to_order": True}, "needs_phone": True, "needs_smartphone": True,
+        "mechanism": "Orders arrive early enough to plan sewing or cooking around care hours, so promised dates are kept.",
+        "tool": "draft_customer_messages", "tier": "ENTREPRENEUR_APPROVAL"},
+    "order_book_day": {
+        "label": "A paper order book and one fixed order-and-fitting day a week, set up with an Eko field agent; regulars are told in person",
+        "targets": ["care_time", "no_remote_ordering"], "function": "environmental restructuring", "east": "Easy",
+        "suits": {"workplace": ["home"], "made_to_order": True},
+        "mechanism": "Customers know the one day to come; no phone is needed, and the book shows which dates can be kept.",
+        "tool": "send_entrepreneur_tip", "tier": "AUTO"},
     "followup_drafts": {
         "label": "Ready-to-send follow-up drafts for regulars, sent from the entrepreneur's own phone after approval",
-        "targets": ["fear_contact"], "function": "enablement", "east": "Easy",
+        "targets": ["fear_contact"], "function": "enablement", "east": "Easy", "needs_phone": True,
         "mechanism": "Removes the effort and anxiety of writing; the entrepreneur stays in control of what customers see.",
         "tool": "draft_customer_messages", "tier": "ENTREPRENEUR_APPROVAL"},
     "safety_voice_note": {
@@ -194,6 +233,7 @@ INTERVENTIONS = {
     "whatsapp_ordering": {
         "label": "Set up 'order by WhatsApp or missed call' and a message telling regulars",
         "targets": ["no_remote_ordering", "platform_competition"], "function": "enablement", "east": "Easy",
+        "suits": {"workplace": ["shop", "market", "home"], "not_for_buyer_sellers": True}, "needs_phone": True,
         "mechanism": "Gives regulars a low-effort way to keep buying from them.",
         "tool": "draft_customer_messages", "tier": "ENTREPRENEUR_APPROVAL"},
     "record_card": {
@@ -202,17 +242,17 @@ INTERVENTIONS = {
         "mechanism": "A simple rule of thumb beats full accounting (Drexler, Fischer and Schoar).",
         "tool": "send_entrepreneur_tip", "tier": "AUTO"},
     "small_trial": {
-        "label": "Try one new item or price on one market day, then look at the result together",
-        "targets": ["fear_trying_new"], "function": "environmental restructuring", "east": "Easy + Timely",
+        "label": "Try one new item or price for one week with a few regulars, then look at the result together",
+        "targets": ["fear_trying_new"], "suits": {"not_for_buyer_sellers": True}, "function": "environmental restructuring", "east": "Easy + Timely",
         "mechanism": "A small, reversible trial lowers the felt risk of change.",
         "tool": "send_entrepreneur_tip", "tier": "AUTO"},
     "own_numbers": {
         "label": "Show their own numbers and a photo catalogue draft to share with past buyers",
-        "targets": ["doubts_new_practice"], "function": "education", "east": "Attractive",
+        "targets": ["doubts_new_practice"], "needs_phone": True, "function": "education", "east": "Attractive",
         "mechanism": "Their own figures are harder to dismiss than general advice (reflective motivation).",
         "tool": "draft_customer_messages", "tier": "ENTREPRENEUR_APPROVAL"},
     "voice_howto": {
-        "label": "60-second voice walkthrough in their language, sent before the next market day",
+        "label": "60-second voice walkthrough in their language, sent before they next need the service",
         "targets": ["app_confidence"], "function": "training", "east": "Easy + Timely",
         "mechanism": "Step-by-step practice builds the skill they relied on someone else for.",
         "tool": "send_entrepreneur_tip", "tier": "AUTO"},
@@ -238,7 +278,7 @@ INTERVENTIONS = {
         "tool": "send_entrepreneur_tip", "tier": "AUTO"},
     "regulars_edge": {
         "label": "Keep regulars with what apps can't offer: set aside their usual items, credit for trusted regulars, a personal reminder",
-        "targets": ["platform_competition"], "function": "enablement + persuasion", "east": "Attractive + Social",
+        "targets": ["platform_competition"], "suits": {"not_for_buyer_sellers": True}, "needs_phone": True, "function": "enablement + persuasion", "east": "Attractive + Social",
         "mechanism": "Competes on the relationship and convenience a nearby seller has, not on price.",
         "tool": "draft_customer_messages", "tier": "ENTREPRENEUR_APPROVAL"},
     "supplier_backup": {

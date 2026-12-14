@@ -28,7 +28,25 @@ TEMPLATES = {
                  "time and show you the week's total every Sunday.")},
     "small_trial": {"to": "entrepreneur",
         "text": ("{name}, how about trying one new item on your next market day? If it does not sell, nothing "
-                 "is lost. We will look at the result together.")},
+                 "is lost. We will look at the result together."),
+        # Personalised wording by where they work (added 11 Dec 2026): no market day for a shop or a home business.
+        "variants": {
+            "shop": ("{name}, how about keeping one new item on the counter this week? If it does not sell, "
+                     "nothing is lost. We will look at the result together."),
+            "home": ("{name}, how about showing one new design or item to three regular customers when they next "
+                     "come for an order? If they do not want it, nothing is lost. We will look at it together."),
+            "visits": ("{name}, how about offering one new small service to three regular customers this week? "
+                       "If nobody wants it, nothing is lost. We will look at the result together.")}},
+    "preorder_whatsapp": {"to": "entrepreneur",
+        "text": ("{name}, festival orders can be booked ahead so you can {work} around your home hours. Here is a "
+                 "message for your regular customers: they send the order on WhatsApp and you give a ready-by "
+                 "date you can keep. You send it only if you are happy with it."),
+        "customer_draft": ("Namaste! You can now book your {shop} order on WhatsApp a week ahead. I will tell you "
+                           "the date it will be ready.")},
+    "order_book_day": {"to": "entrepreneur",
+        "text": ("{name}, an Eko field agent will bring a simple order book and help you pick one fixed day a week "
+                 "for new orders and fittings. You tell your regular customers in person; no phone needed. The book "
+                 "shows which ready-by dates you can keep.")},
     "own_numbers": {"to": "entrepreneur",
         "text": "{name}, here are your own numbers for 3 months, and a photo card of your work to share if you like.",
         "customer_draft": "See the work of {shop}. Orders welcome by phone."},
@@ -58,11 +76,19 @@ TEMPLATES = {
 }
 
 
-def render(intervention, profile, extra=None):
+def _work_verb(business_type):
+    b = business_type.lower()
+    return "stitch" if ("tailor" in b or "embroider" in b) else "cook" if ("tiffin" in b or "canteen" in b) else "work"
+
+
+def render(intervention, profile, extra=None, tags=None):
     t = TEMPLATES[intervention]
+    if tags and tags.get("workplace") in t.get("variants", {}):
+        t = {**t, "text": t["variants"][tags["workplace"]]}
     vals = {"name": profile["display_name"].split(" (")[0], "shop": profile["business_type"],
             "state": profile.get("state", ""), "n": 6, "day": "Tuesday",
-            "service": profile.get("dropped_service") or "the service", "barrier": "market or supply"}
+            "service": profile.get("dropped_service") or "the service", "barrier": "market or supply",
+            "work": _work_verb(profile.get("business_type", ""))}
     vals.update(extra or {})
     out = {"to": t["to"], "language": profile.get("language", ""), "text": t["text"].format(**vals)}
     if "customer_draft" in t:

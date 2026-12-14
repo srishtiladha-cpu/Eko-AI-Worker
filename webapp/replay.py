@@ -11,7 +11,8 @@ Each answer is a small dict tagged with the kind of question it answers:
     {"kind": "live_checkin", "text": "..."}
     {"kind": "live_confirm", "correct": true}
     {"kind": "clarify", "choices": ["1", "3"]}       ("0" means "none of these")
-    {"kind": "approval", "choice": "approve" | "edit" | "decline", "text": "..."}
+    {"kind": "approval", "choice": "reply" | "approve" | "edit" | "decline", "text": "..."}
+                                                     ("reply" = your own words, read by the offline stand-in)
     {"kind": "live_midpoint", "text": "...", "working": true}
 
 Each response also carries g.activity(), the Worker activity panel (all simulated).
@@ -103,7 +104,11 @@ def _apply(g, h, a):
         body = _approval_body(ctx)
         _say(g, body)
         choice, extra = a.get("choice"), _clean(a.get("text"))
-        if choice == "approve":
+        if choice == "reply":
+            if not extra:
+                raise ReplayError("Empty reply.")
+            g.reply_to_approval(extra)
+        elif choice == "approve":
             g.answer({"decision": "approve"}, "Approve")
         elif choice == "decline":
             g.answer({"decision": "decline", "reason": extra}, f"Decline: {extra}" if extra else "Decline")

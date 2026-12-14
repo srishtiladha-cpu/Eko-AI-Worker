@@ -22,7 +22,7 @@ CONFLICT_EID = "P21"
 
 SCENARIOS = {
     "S1_success": {
-        "about": "Normal run: plan, ask for approvals, execute, mid-point review, measure against holdout.",
+        "about": "Normal run: plan, ask for approvals, execute, progress reviews at weeks 2, 4 and 6 (re-plan if behind twice), measure against holdout.",
         "options": {}},
     "S2_contradictory_info": {
         "about": f"A fresh interview says {CONFLICT_EID} has closed the shop, but sales were logged last week. "
@@ -141,7 +141,7 @@ def to_md(rows):
                    ("pooled_met_treated", "Met own path target, treated"),
                    ("pooled_met_holdout", "Met own path target, holdout"),
                    ("pooled_fisher_p_one_sided", "Pooled test p (one-sided Fisher)"),
-                   ("adaptations", "Mid-point plan changes")]:
+                   ("adaptations", "Plan changes at progress reviews")]:
         L.append(f"| {lab} | " + " | ".join(str(round(r['results'][k], 2) if isinstance(r['results'][k], float) else r['results'][k]) for r in rows) + " |")
     for r in rows:
         L.append(f"\n## {r['scenario']}\n\n{r['about']}\n")

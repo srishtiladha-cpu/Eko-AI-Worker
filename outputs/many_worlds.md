@@ -6,10 +6,10 @@ Effect sizes used: {'repeat_pp_matched': 6.0, 'repeat_pp_mismatched': 0.5, 'repe
 
 | Metric | Mean | Share of worlds meeting the threshold |
 |---|---|---|
-| Path 1 repeat-rate lift vs holdout (target 5 points) | 4.157 | 18% |
-| Path 2 sales lift vs holdout (target 5%) | 6.298 | 77% |
-| Path 3 re-adoption, treated (target 35% and above holdout) | 0.178 (holdout 0.013) | 12% |
-| Pooled 'met own target' test significant at 5% | - | 6% |
+| Path 1 repeat-rate lift vs holdout (target 5 points) | 4.154 | 18% |
+| Path 2 sales lift vs holdout (target 5%) | 6.33 | 78% |
+| Path 3 re-adoption, treated (target 35% and above holdout) | 0.189 (holdout 0.013) | 16% |
+| Pooled 'met own target' test significant at 5% | - | 8% |
 
 ## Sweep: Re-adoption chance for a movable barrier
 
@@ -17,23 +17,23 @@ Effect sizes used: {'repeat_pp_matched': 6.0, 'repeat_pp_mismatched': 0.5, 'repe
 |---|---|---|---|
 | 0.1 | 0.05 | 0% | 0% |
 | 0.2 | 0.098 | 6% | 2% |
-| 0.3 | 0.152 | 12% | 4% |
-| 0.4 | 0.18 | 18% | 8% |
-| 0.5 | 0.228 | 24% | 14% |
-| 0.6 | 0.268 | 36% | 18% |
-| 0.7 | 0.3 | 42% | 22% |
-| 0.8 | 0.34 | 54% | 32% |
-| 0.9 | 0.383 | 64% | 46% |
+| 0.3 | 0.155 | 12% | 4% |
+| 0.4 | 0.182 | 20% | 8% |
+| 0.5 | 0.23 | 26% | 14% |
+| 0.6 | 0.273 | 38% | 20% |
+| 0.7 | 0.307 | 44% | 22% |
+| 0.8 | 0.345 | 54% | 32% |
+| 0.9 | 0.395 | 66% | 46% |
 
 ## Sweep: Sales effect for a movable barrier (%)
 
 | Sales effect for a movable barrier (%) | Mean result | Share meeting threshold | Pooled test significant |
 |---|---|---|---|
-| 4.0 | 3.418 | 22% | 0% |
-| 7.0 | 5.623 | 74% | 6% |
-| 11.0 | 6.936 | 82% | 8% |
-| 15.0 | 8.016 | 92% | 10% |
-| 20.0 | 8.278 | 92% | 10% |
+| 4.0 | 3.414 | 22% | 0% |
+| 7.0 | 5.618 | 74% | 6% |
+| 11.0 | 6.931 | 82% | 8% |
+| 15.0 | 8.011 | 92% | 10% |
+| 20.0 | 8.273 | 92% | 10% |
 
 ## Sweep: Repeat-rate effect for a movable barrier (points)
 
