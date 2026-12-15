@@ -14,7 +14,10 @@ TEMPLATES = {
         "customer_draft": "Namaste! I will be at the {day} market this week with fresh stock. See you there."},
     "followup_drafts": {"to": "entrepreneur",
         "text": ("{name}, {n} regular customers have not come back in 3 weeks. Here is a ready message. You "
-                 "send it from your own phone only if you are happy with it.")},
+                 "send it from your own phone only if you are happy with it."),
+        # 15 Dec 2026: the ready message the text promises, so the entrepreneur can see it before saying yes.
+        "customer_draft": ("Namaste! It has been a while since we saw you. If you need anything this week, "
+                           "tell me and I will keep it ready for you. Just reply or call.")},
     "safety_voice_note": {"to": "entrepreneur",
         "text": ("{name}, if a payment ever gets stuck, the money comes back. Here are the 3 steps to check it, "
                  "and the helpline number to keep pinned.")},

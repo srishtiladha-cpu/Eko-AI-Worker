@@ -8,7 +8,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from webapp.vercel_http import send_json   # noqa: E402
 
-FILES = ["many_worlds.json", "many_worlds.md", "scenario_results.md", "ablation.json", "model_comparison.json"]
+FILES = ["many_worlds.json", "many_worlds.md", "scenario_results.md", "scenario_results.json", "ablation.json", "model_comparison.json"]
 
 
 def load(name, folder="outputs"):

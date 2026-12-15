@@ -61,6 +61,20 @@ def _answer_words(resp):
 HOW = {"ivr": "IVR phone call", "whatsapp_voice": "WhatsApp voice note", "field_agent": "Eko field agent visit"}
 
 
+CHANNEL_WORDS = {"ivr": "IVR phone call", "whatsapp_voice": "WhatsApp voice note", "field_agent": "Eko field agent visit"}
+
+
+def _persona_lines():
+    """The one-line situation and the quote in each person's own words, from personas.csv (synthetic)."""
+    import csv
+    path = os.path.join(DATA, "personas.csv")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return {r["persona_id"]: {"snapshot": r.get("snapshot", "").strip(),
+                                  "quote": r.get("symptom_quote", "").strip().strip('"')} for r in csv.DictReader(f)}
+
+
 def playable():
     """People who can be played: not in the holdout, opted in, and on one of the three paths."""
     tmp = tempfile.mkdtemp(prefix="eko-list-")
@@ -68,9 +82,15 @@ def playable():
         st = Worker(RUN, DATA, tmp, options={"live": []})
         st.run()
         s = st.state
+        story = _persona_lines()
         return [{"id": e, "name": s["profiles"][e]["display_name"].split(" (")[0],
                  "business": s["profiles"][e]["business_type"],
-                 "path": C.PATHS[s["segments"][e]["primary"]]["name"]}
+                 "path": C.PATHS[s["segments"][e]["primary"]]["name"],
+                 # 15 Dec 2026: for the pick-a-person cards. The situation line and their own words come from
+                 # personas.csv; how Eko reaches them comes from their records.
+                 "situation": story.get(e, {}).get("snapshot", ""), "quote": story.get(e, {}).get("quote", ""),
+                 "channel": CHANNEL_WORDS.get(s["profiles"][e].get("channel", ""), ""),
+                 "language": s["profiles"][e].get("language", "")}
                 for e in sorted(s["profiles"]) if e not in s["holdout"]
                 and s["profiles"][e]["consent_to_tips"] == "yes" and s["segments"][e]["primary"] in C.PATHS]
     finally:

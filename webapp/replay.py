@@ -220,9 +220,13 @@ def _question(g, h, conv):
     elif kind == "clarify":
         q.update(say=g.clarify_lead(ctx), options=ctx["options"])
     elif kind == "approval":
-        q.update(title=f"Voice note to you ({ctx['draft'].get('language', '')})",
+        d = ctx["draft"]
+        q.update(title=f"Voice note to you ({d.get('language', '')})",
                  hint="The worker wants your OK before anything reaches your customers.",
-                 say=_approval_body(ctx))
+                 say=_approval_body(ctx),
+                 # 15 Dec 2026: the same parts, separately, so the page can show the customer message on a phone.
+                 draft={"to_you": d.get("text", ""), "customers": d.get("customer_draft", ""),
+                        "why": ctx.get("why", ""), "language": d.get("language", "")})
     elif kind == "live_midpoint":
         q.update(title="Week-4 follow-up", info=ctx["progress"], say=f"**Assistant:** {MIDPOINT_Q}",
                  label=f"Answer as {me}", menu=g.midpoint_menu(ctx),
