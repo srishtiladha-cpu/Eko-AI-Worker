@@ -1,7 +1,13 @@
 # Architecture: workflow, context, memory, tools, inference, data
 
-Version 2, 7 Dec 2026. Covers brief items 4 to 7. The diagrams are Mermaid; they render on GitHub, or
-paste them into https://mermaid.live. Short forms are explained in `01_design.md`.
+Version 3, 15 Dec 2026 (version 2 was 7 Dec). Covers brief items 4 to 7 and the submission's architecture diagram.
+The diagrams are Mermaid; they render on GitHub, or paste them into https://mermaid.live. A one-page visual version
+is in [`architecture.html`](architecture.html) (open it in a browser). Short forms are explained in `01_design.md`.
+
+**What changed since 7 Dec:** the language model is now live (Google Gemini by default, Claude as an alternative,
+an offline stand-in as fallback); every prompt carries the person's profile and a summary of the memory; a plan
+critic checks the help; the memory stores the whole conversation (redacted); progress reviews at weeks 2, 4 and 6
+re-plan; and two web apps (Streamlit and Vercel) show the worker's reasoning, actions, memory and checks.
 
 ## Process diagram
 
@@ -24,10 +30,10 @@ flowchart TD
         AN["7 Analyst<br/>weekly simulation, DiD vs holdout,<br/>week-4 review, pooled test"]
     end
 
-    subgraph LLM["Optional: Claude (interactive mode, own key)"]
-        CQ["asks follow-up questions,<br/>codes reasons"]
-        CP2["chooses and words fixes<br/>from the allowed list"]
-        CM["week-4 conversation:<br/>keep or swap"]
+    subgraph LLM["Inference: Gemini (free API key) or Claude; offline stand-in if unavailable"]
+        CQ["runs the check-in,<br/>reads reasons and replies"]
+        CP2["chooses and words fixes<br/>from the allowed list;<br/>plan critic rejects misfits"]
+        CM["week 2/4/6 reviews:<br/>diagnose, offer options, re-plan"]
     end
 
     subgraph MEM["Memory: one SQLite file"]
@@ -37,6 +43,7 @@ flowchart TD
         ACT[(idempotent action log)]
         H[(handoffs)]
         CPT[(checkpoints)]
+        CONV[(conversation, redacted;<br/>summary goes into every prompt)]
     end
 
     subgraph GUARD["Permission guard (default deny)"]
@@ -55,7 +62,7 @@ flowchart TD
     AN -- "week 4: not moving -> swap or escalate" --> O
     I -. "rules check every answer" .-> CQ
     P -. "rules check every choice" .-> CP2
-    AN -. "interactive only" .-> CM
+    AN -. "rules check every proposal" .-> CM
     L & A & S & I & P & O & AN <--> MEM
     O --> GUARD
     AUTO --> OUT[/Outbox: WhatsApp voice or IVR, then SMS, then field-agent queue/]
@@ -108,7 +115,7 @@ sequenceDiagram
     W->>M: resume: completed steps and actions are skipped
 ```
 
-## Claude mode: who decides what
+## Model-led mode (Gemini or Claude): who decides what
 
 | Decision | Claude may | The rules decide |
 |---|---|---|
@@ -119,9 +126,23 @@ sequenceDiagram
 | Week 4: keep or swap | propose a swap | only swaps that target a reason the person gave; otherwise escalate to a field agent |
 | Anything else (credit, prices, contacting customers) | no | forbidden tools are blocked whoever proposes them |
 
-Any error (no key, no network, unexpected output) falls back to keyword mode and is logged. The API key
-is read from `ANTHROPIC_API_KEY` or a hidden prompt, held in memory only, and never written to disk,
-logs or the outbox. **Limitation:** Claude mode was built and tested offline with a stand-in that returns scripted answers, but **not run against the real API, to avoid the cost of an API key** (a stated limitation; adding a key later fills it).
+Since 14 Dec the same table applies to Gemini, with two more checks: a reply that is empty, only a greeting or a
+repeat is sent back to the model (up to 3 calls) before the rules take over, and a plan critic (rules, then a strict
+reviewer call) rejects help that does not fit the person's profile.
+
+Any error (no key, no network, unexpected output, a used-up free quota) falls back to the offline stand-in and is
+logged and shown on the page. Keys are read from environment variables (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`), the
+Streamlit app's Secrets or the Vercel project's Environment Variables, held in memory only, never written to disk,
+logs or the outbox, and never sent to the browser. **Tested live:** Gemini, on Srishti's laptop and on both sites
+(see `03_evaluation_report.md`, section 6). **Not run against the real API:** Claude, to avoid the cost of a key.
+
+## The two web apps
+
+| | Streamlit (main link) | Vercel (backup) |
+|---|---|---|
+| How it runs | One Python process keeps the game in memory | Short serverless functions keep nothing between clicks: the browser sends the answers so far, the server replays the game, and each Gemini answer travels on a "tape" so it is not asked again (`webapp/replay.py`, `webapp/tape.py`) |
+| Gemini | `google-genai` library | Google's REST API with the standard library (`worker/gemini_rest.py`) |
+| Shared | The worker itself, and `webapp/render.py`, which draws the decision trail, actions, memory and checks for both | |
 
 ## How each brief item is covered
 
@@ -132,7 +153,7 @@ logs or the outbox. **Limitation:** Claude mode was built and tested offline wit
 | Not keeping unnecessary or sensitive data | `privacy.py`, `agent._add_barrier`, `agent._live_checkin` | Phone, account, Aadhaar-like and UPI strings are redacted before storage or any model call. Raw answers are not stored. For family control of money only the code is kept. Ground-truth columns are stripped before the worker sees the data. 0 PII strings found in memory in every scenario and in 248 interactive test games |
 | **5 Harness**: tools, permissions | `tools.py`, `config.TOOL_PERMISSIONS` | Four tiers; an unknown tool is forbidden by default. The planner (rules or Claude) proposes, the guard decides |
 | State, failures, resume without repeating | `memory.checkpoints`, `memory.actions` | Checkpoint after every step and action; every action has an idempotency key; retries with channel fallback; a delivery failure opens a field-agent handoff |
-| **6 Inference and data** | `classifiers.py`, `llm.py`, `scenarios/compare_models.py` | Keyword rules vs naive Bayes vs hybrid measured; Claude as an optional conversational coder and planner. **LLM comparison numbers pending** (`compare_models.py --llm` not yet run) |
+| **6 Inference and data** | `classifiers.py`, `llm.py`, `scenarios/compare_models.py` | Keyword rules vs naive Bayes vs hybrid vs the offline stand-in measured (`compare_classifiers.py`); Gemini runs the live conversation, Claude is an alternative. **Real-model reading accuracy pending** (`compare_classifiers.py --llm gemini` not yet run) |
 | Structured, qualitative, semantic, relationships, history | one SQLite file | Structured = weekly metrics; qualitative = short redacted evidence; semantic = facts; relationships = HAS_BARRIER, CODED_AS (reason to COM-B code), IN_SEGMENT; history = episodes and actions |
 | **7 Coordination and people** | `agent.py`, `humans.py`, `cli.py`, `play.py` | Sub-agents are plain functions with one job each, sharing memory, which keeps them debuggable. People get specific, answerable questions (approve this draft; press 1 to 8; verify this fact; is this what you meant?), and the worker resumes exactly where it stopped. In interactive mode a real person plays one entrepreneur |
 

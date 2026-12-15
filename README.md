@@ -1,4 +1,6 @@
-# Eko Growth Worker: an Autonomous AI Worker prototype (version 2, 6 Dec 2026; updated 14 Dec 2026)
+# Eko Growth Worker: an Autonomous AI Worker prototype (version 2, 6 Dec 2026; updated 15 Dec 2026)
+
+**Reviewers: start with [`docs/00_submission_guide.md`](docs/00_submission_guide.md)**, which maps each required item to its file.
 
 **Try it live:** [https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/](https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/) · backup: [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/)
 
@@ -320,7 +322,7 @@ Interview text is redacted (phone and account numbers removed) before it is sent
 | `data/personas.csv` | The 30-person mix (15 women, 15 men), exported from the persona spreadsheet |
 | `play.py` | Interactive mode: you play one entrepreneur and type the answers |
 | `streamlit_app.py`, `webapp/game.py` | Web version: the same interactive game and the saved results as a web page |
-| `docs/` | 01 design, 02 architecture, 03 evaluation report, 06 demo video script (version 2, 7 Dec); 07 interactive-mode review; 08 personal fixes, language-model layer and re-planning (11 Dec); 09 replies and Claude without a key, 10 run on your laptop (12 Dec); 11 Gemini, the plan critic and conversation memory (14 Dec). 04 learning note and 05 contribution note are Srishti's to write |
+| `docs/` | **00 submission guide** (which file answers which required item); 01 design; 02 architecture and `architecture.html` (version 3, 15 Dec); 03 evaluation report (version 3, 15 Dec); 04 learning note; 05 personal contribution and AI use; 06 demo video script (version 3, 15 Dec); 07 interactive-mode review; 08 personal fixes, language-model layer and re-planning (11 Dec); 09 replies and Claude without a key, 10 run on your laptop (12 Dec); 11 Gemini, the plan critic and conversation memory (14 Dec); 12 concept note |
 
 ## Headline results (from `outputs/`, rerun 11 Dec 2026)
 

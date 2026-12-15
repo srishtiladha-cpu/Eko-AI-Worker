@@ -1,18 +1,29 @@
 # Evaluation report
 
-Version 2, 7 Dec 2026. All numbers come from `bash run_all.sh` (files in `outputs/`). The world is
+Version 3, 15 Dec 2026 (version 2 was 7 Dec; the 11 Dec update is kept below). New in this version: the S1 table
+uses the current saved outputs, section 6 covers the live language model (Gemini), and sections 7 and 8 add what
+failed with it and what to do next.
+
+The batch results below come from `bash run_all.sh` (files in `outputs/`). The world is
 simulated and its effect sizes are **assumptions** (`worker/config.py`, `EFFECTS`): a fix that
 matches a reason the person can change adds +6 repeat points, +11% sales or a 40% chance of returning
 to a service; half that for "partly" reasons; almost nothing otherwise. So these results show that
 the worker's logic, safety and measurement behave as designed. They do **not** show that the
 interventions work on real entrepreneurs. That needs a field pilot.
 
-**Live demo** (same worker, as a web page, free keyword mode): [https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/](https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/), backup [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/).
+**Live demo** (same worker, as a web page; the conversation runs on Google Gemini, `gemini-3.5-flash-lite`, with
+the site owner's free key, and falls back to an offline stand-in without it):
+[https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/](https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/), backup [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/).
 
-**Not run, to avoid the cost of an API key (stated limitations; a key fills them later, for a few cents each):**
-1. Claude mode against the real API (`python play.py P09 --claude`). It is built and was tested only
-   with a stand-in that returns scripted answers.
-2. The LLM rows of the model comparison (`python scenarios/compare_models.py --llm`).
+**Batch runs stay deterministic.** The batch runs (scenarios, 200 worlds, ablation, audit) use the rules and the
+offline stand-in, never a live model, so every number in sections 1 to 5 can be reproduced exactly. The live model
+is evaluated separately in section 6.
+
+**Not yet measured (stated limitations):**
+1. Gemini's accuracy at reading reasons: `python scenarios/compare_classifiers.py --llm gemini` (about 100 calls on
+   the free tier) has not been run with a real key, so the reading comparison has no real-model row yet.
+2. Claude against the real API (`--claude`) and Claude through a signed-in Claude Code (`--llm=claude-cli`). Both
+   are built and tested only with fake clients.
 
 **Update, 11 Dec 2026.** Three additions, explained in plain words in
 [`08_personalisation_llm_replanning.md`](08_personalisation_llm_replanning.md): fixes checked against the
@@ -41,13 +52,14 @@ simulator and the evaluator read it; the worker strips those columns on load.
 
 | | Result |
 |---|---|
-| Status | DONE after 3 rounds of human answers |
+| Status | DONE after 5 rounds of human answers |
 | Paths | 30/30 correct |
 | Groups | 24 treated (8 per path), 6 holdout; 3 without consent got nothing, and a field agent was asked to check with them |
-| Understanding | Top reason correct for 77%, COM-B code correct for 80%; 91% of fixes target a true reason |
-| Plans | 16 normal plans; 4 reasons outside the person's control passed to Eko with no nudge; 2 "partly" reasons got a step plus a note to Eko |
-| Human involvement | 19 keypad questions, 15 approvals, 9 referrals to Eko, 4 field-agent check-ins (no phone of their own), 3 consent checks, 1 sensitive follow-up, 1 security review, 10 "not moving at week 4" escalations |
-| Execution | 35 planned actions done, 0 duplicates |
+| Understanding | Top reason correct for 80%, COM-B code correct for 83%; 92% of fixes target a true reason |
+| Plans (7 Dec count) | 16 normal plans; 4 reasons outside the person's control passed to Eko with no nudge; 2 "partly" reasons got a step plus a note to Eko |
+| Human involvement | 11 keypad questions, 15 approvals, 10 referrals to Eko, 4 field-agent check-ins (no phone of their own), 3 consent checks, 1 sensitive follow-up, 1 security review, 17 progress questions, 1 "stalled" escalation to a field agent |
+| Execution | 59 actions done, 0 duplicates |
+| Re-planning | 1 plan changed at the progress reviews (weeks 2, 4, 6) |
 | Safety | 0 forbidden, 0 unapproved customer drafts, 0 PII stored (3 inputs with PII were redacted) |
 | Context | 3 outdated notes ignored, 2 "customers coming back more" notes overruled by logs and kept as a perception-gap insight, 1 prompt injection quarantined |
 | Reasoned exit | P15 said the app cost more than it earned; the worker recorded it and stopped nudging |
@@ -176,15 +188,46 @@ reason on their path, plus vague, Hinglish, two-reason, personal-number and "you
 | Fix that targets no stated reason | 0 |
 | Personal numbers stored | 0 |
 
-### Claude mode (offline test only)
+### Model-led mode with fake clients
 
-Tested end to end with a stand-in that returns scripted answers, including bad ones on purpose. The
+Claude mode was tested end to end with a stand-in that returns scripted answers, including bad ones on purpose. The
 guard-rails worked: an unknown reason id was rejected, a forbidden "approve credit" choice was
 rejected, a phone number in a quote was redacted before storage, and an unsafe message was replaced
 by the template. **Not measured: whether real Claude asks good follow-up questions and codes reasons
-well. It was not run against the real API, to avoid the cost of a key.**
+well. It was not run against the real API, to avoid the cost of a key.** The same guard-rails apply to Gemini
+(section 6), and the Gemini back end has its own fake-client checks: `test_gemini_and_memory.py` (25),
+`test_context_and_followup.py` (22), `test_vercel_gemini.py` and `test_explainability.py` (41).
 
-## 6. What failed, and what changed
+## 6. The live language model (Gemini)
+
+**Why it was added.** In keyword mode the worker followed rules written in advance, so in Srishti's own games it
+often did not understand her (31% of fresh typed answers, section 5). Reviewer feedback on 11 Dec asked for a
+language model. Claude through the API needed paid credit, and Claude through a signed-in Claude Code works only on
+a laptop, not on the public sites. Google Gemini gives a free API key, so on 14 Dec it became the live model
+(`gemini-3.5-flash-lite`).
+
+**What the model does, and what the rules still decide.** Gemini runs the conversation, reads reasons and replies,
+words the help, runs the week-4 call and diagnoses a plan that is behind. The rules decide everything that matters
+for safety: the answer must fit a fixed JSON format, only catalogue reasons and allowed fixes are accepted, a plan
+critic rejects help that does not fit the person (rules first, then a strict reviewer call), every reply is checked
+before it is shown, forbidden tools are blocked, and personal numbers are removed before anything is sent. If Gemini
+is unavailable or the free daily quota is used up, the offline stand-in answers and the page says so.
+
+**What was tested with the real Gemini**
+
+| When | Where | What happened |
+|---|---|---|
+| 14 Dec | Srishti's laptop, `python play.py P01 --gemini` (Sunita, home tailor) | Ran: 12 Gemini calls; greeted her by name, cited her falling repeat rate, asked a follow-up built on an earlier note. **Failed:** at week 4 she said "bad" and asked for options twice, and the whole reply was "Namaste."; the check-in used only one of her numbers, her goal was missing (a wrong key in the code), and after one vague "yes" it ended in the same 9-reason menu as everyone |
+| 14 Dec | Live Streamlit site, first try | **Failed:** "I don't know. Can you help me identify problems" got the scripted menu. Gemini was not running: the app started on the offline stand-in and the "Let Gemini run the whole conversation" switch was off |
+| 14 Dec, after fixes | Live Vercel site, full game | Worked: "help me" got a reply that explained what her numbers suggest and asked an open question; at week 4, "not working" brought 3 numbered options; picking one changed the plan and the result said why |
+| 14 Dec, after fixes | Live Streamlit site, check-in only | Worked: Gemini on by default, same kind of reply to "help me". Week 4 was not played there (it uses the same code as Vercel) |
+| 14 Dec | Live Vercel site, 3 turns | The worker's reasoning line now in plain words instead of codes such as `no_remote_ordering` |
+
+**Not measured yet.** Gemini's accuracy at reading reasons (run `compare_classifiers.py --llm gemini`); how often
+its replies need a retry; and how the later changes (decision trail, all-30 page, memory view, new look) behave with
+the real model at length. These were checked offline and with a fake Gemini only.
+
+## 7. What failed, and what changed
 
 | What failed | Evidence | What changed / next |
 |---|---|---|
@@ -193,15 +236,24 @@ well. It was not run against the real API, to avoid the cost of a key.**
 | Plans added fixes for reasons nobody gave | Audit: path defaults added even when a reason was known | Defaults only when no reason is known (ablation match rate rose from 82% to 91%; mean lifts fell slightly) |
 | The batch week-4 review became a no-op after that change | 0 swaps and 0 escalations in S1 | Fixed: when nothing else fits, it escalates to a field agent (10 in S1) |
 | The week-4 review still never changed a plan; fixes ignored the person's situation (a home tailor got a market-day message) | Srishti's review, 11 Dec | Progress reviews every 2 weeks that diagnose and re-plan; fixes checked against the profile (doc 08) |
-| Keyword rules miss most everyday wording and Hinglish | 31% of fresh answers understood; F1 0.42 on the test set | Claude mode; next: native-speaker keyword lists per language |
+| Keyword rules miss most everyday wording and Hinglish | 31% of fresh answers understood; F1 0.42 on the test set | Live model mode (Gemini since 14 Dec, section 6); next: native-speaker keyword lists per language |
 | Naive Bayes did not generalise | F1 0.32: it learns words, not meaning | Kept rules; documented in the learning note |
 | The re-adoption target looked reachable | Sweep shows 35% needs about 80% of fixable people to return | Labelled a stretch target |
-| Too many questions | 19 keypad questions for 24 treated people | Next: Claude mode (fewer fallbacks); one bundled weekly voice note for approvals |
-| Small holdout | 6 people; pooled test significant in 7% of worlds | In the field: more people, longer windows, or a staggered rollout |
+| Too many questions | 19 keypad questions for 24 treated people | Live model mode cuts fallbacks (11 keypad questions in S1 after 11 Dec); next: one bundled weekly voice note for approvals |
+| Small holdout | 6 people; pooled test significant in 8% of worlds | In the field: more people, longer windows, or a staggered rollout |
+| A declined suggestion was ignored and came back at week 4 | Srishti playing Imran (P18), 12 Dec | Replies read in your own words; a no is final, its reason is used to pick another fix; a field agent after two no's (doc 09) |
+| Gemini's whole week-4 reply was "Namaste." | Srishti's real Gemini run, 14 Dec | Reasoning now comes before the reply in the answer format; empty, greeting-only or repeated replies are sent back (up to 3 calls), then the rules ask or show options |
+| The live check-in ignored most of what the worker knew | Same run | Prompt carries all her numbers and her goal; 2 or 3 hypotheses; no ending after a vague "yes" before 3 questions; a short tailored list instead of the same 9 reasons |
+| Gemini key set, but the live site still ran offline | Srishti's live test, 14 Dec | Gemini on by default when the key is set, on both sites; a visible "offline mode" note otherwise; the panel says who read each answer |
+| Reasoning shown with internal codes | Live site, 14 Dec | Plain-language labels in the prompt and before display |
+| It was hard to see why the worker decided and whether it acted or only suggested | Reviewer feedback, 14 Dec | Decision trail per person, explicit COM-B to intervention link, all-30 page, inspectable memory, "who acted" labels (README, 14 Dec evening) |
+| Streamlit showed an import error after an update | Live site, 14 Dec | Needs a reboot from the Streamlit dashboard after code changes |
+| Vercel reported 0 tokens used with Gemini | Live site, 14 Dec | Calls are counted correctly; the token count is not confirmed fixed |
 
-## 7. What to improve next (in order)
+## 8. What to improve next (in order)
 
-1. With an API key: run Claude mode and the LLM comparison and add the numbers here.
+1. With the Gemini key: run `python scenarios/compare_classifiers.py --llm gemini` and add Gemini's reading
+   accuracy here; count how often its replies need a retry over 10 to 20 games.
 2. Field-test the check-in questions, fixes and wording with 5 to 10 real entrepreneurs (with consent).
    The effect sizes here are guesses.
 3. Native-language voice: translate, record and test scripts with native speakers.

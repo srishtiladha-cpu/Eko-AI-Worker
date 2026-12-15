@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eko worker architecture</title>
+<meta name="claude:search" content="An architecture diagram of the Eko Growth Worker, an autonomous AI worker prototype for micro-entrepreneurs. It shows seven single-job agents, a shared SQLite memory, a language-model layer (Gemini by default, Claude as an alternative) checked by rules and a critic, a default-deny permission guard and the people it hands questions to, plus how it resumes from a checkpoint without repeating actions. Aluminium grey with black line work and one orange accent, like a technical system drawing.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Design tokens. Ground: aluminium; ink: near black; one accent (orange) reserved for the
+   permission guard, the boundary the whole design hinges on. Spacing on a 4px scale. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#e9eaec,#141517);
+  --ink:light-dark(#111214,#e9eaec);
+  --mute:light-dark(#5b5f66,#9a9ea6);
+  --card:light-dark(#ffffff,#1e2023);
+  --line:light-dark(#c9cbcf,#34373c);
+  --acc:#ff4f00;
+  --acc-ink:light-dark(#c23a00,#ff7a3d);
+  --acc-soft:light-dark(#fff1ea,#2c1c14)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:600;font-size:clamp(32px,4.4vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 16px;max-width:20ch}
+h2{font-weight:600;font-size:clamp(22px,2.4vw,28px);line-height:1.15;letter-spacing:-.01em;margin:0 0 8px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:clamp(17px,1.6vw,20px);color:var(--ink);max-width:60ch}
+.meta{color:var(--mute);font-size:14px;margin-top:8px}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;align-items:end;border-bottom:2px solid var(--ink);padding-bottom:24px}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.keys div{border-top:1px solid var(--line);padding-top:8px}
+.keys b{display:block;font-size:clamp(28px,3vw,40px);font-weight:500;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.keys b.a{color:var(--acc-ink)}
+.keys span{font-size:14px;color:var(--mute)}
+nav{display:flex;gap:20px;padding-top:16px;font-size:15px}
+nav a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line);padding-block:8px;flex:none}
+nav a:hover,nav a:focus-visible{border-color:var(--acc)}
+a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+figure{margin:24px 0 0}
+.scroll{overflow-x:auto}
+.fig{background:var(--card);border-radius:12px;padding:clamp(12px,2vw,24px);box-shadow:0 1px 2px rgb(0 0 0/.06)}
+svg.d{display:block;width:100%;min-width:900px;height:auto;color:var(--ink);font-family:Geist,system-ui,sans-serif}
+figcaption{color:var(--mute);font-size:14px;margin-top:12px;max-width:80ch}
+section{border-top:1px solid var(--line)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:32px}
+/* Resume flow as steps */
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:8px;counter-reset:s}
+ol.steps>li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;background:var(--card);border-radius:8px;padding:14px 16px}
+ol.steps>li::before{content:counter(s);font-weight:500;font-size:22px;line-height:1.1;color:var(--mute);font-variant-numeric:tabular-nums}
+.br{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.br div{border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:15px}
+.br b{display:block;font-weight:600;font-size:14px;margin-bottom:2px}
+.br .g{border-color:var(--acc);background:var(--acc-soft)}
+/* Tables */
+table{width:100%;border-collapse:collapse;font-size:15px;background:var(--card);border-radius:8px;overflow:hidden}
+th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:500}
+code{font-size:.9em;overflow-wrap:anywhere;background:light-dark(#eef0f2,#2a2d31);padding:1px 5px;border-radius:4px}
+.no{color:var(--acc-ink);font-weight:500}
+.note{border-left:3px solid var(--acc);padding:12px 16px;background:var(--card);border-radius:0 8px 8px 0;font-size:15px;max-width:80ch;margin-top:16px}
+footer{color:var(--mute);font-size:14px}
+@media(max-width:900px){.top,.two{grid-template-columns:minmax(0,1fr)}.br{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){nav{flex-wrap:wrap;gap:4px 16px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:calc(8em + 14px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-weight:400}.stack td:empty{display:none}.stack tr{border-bottom:1px solid var(--line)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Seven small agents, one memory, and a guard that says no by default</h1>
+      <p class="lede">The Eko Growth Worker owns Goal G2. Each step does one job and writes to one SQLite file. A language model (Gemini by default, Claude as an alternative) talks and proposes, but the rules and a critic check every answer, and every action goes through a permission guard. When a person must decide, the worker asks one specific question and resumes from its checkpoint.</p>
+      <p class="meta">Architecture as on main, 14 Dec 2026 (after PR 15). Covers brief items 4 to 7. All data is synthetic.</p>
+    </div>
+    <div class="keys">
+      <div><b>7</b><span>single-job agents</span></div>
+      <div><b>1</b><span>SQLite memory file</span></div>
+      <div><b class="a">4</b><span>permission tiers, default deny</span></div>
+    </div>
+  </div>
+  <nav class="scroll" aria-label="Sections">
+    <a href="#flow">Process</a><a href="#resume">Resume</a><a href="#model">Language model</a><a href="#people">People</a><a href="#brief">Brief coverage</a>
+  </nav>
+
+  <figure id="flow">
+    <div class="fig scroll">
+<svg class="d" viewBox="0 0 1200 790" role="img" aria-label="Process diagram: synthetic data enters the Listener, flows through seven agents to the Analyst; a Gemini or Claude layer runs the conversation and proposes plans under rules checks; every agent reads and writes one SQLite memory; the Operator sends every action through a four-tier permission guard to the outbox, the entrepreneur or the Eko team, whose answers resume the worker from its checkpoint.">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ff4f00"/></marker>
+  </defs>
+  <g font-size="12" fill="currentColor">
+
+  <!-- Row A: inputs. Data (left) and optional Claude (right, dashed = optional) -->
+  <rect x="23" y="14" width="254" height="112" rx="8" fill="none" stroke="currentColor" stroke-opacity=".35"/>
+  <text x="35" y="32" font-weight="600">Data (synthetic)</text>
+  <g fill="none" stroke="currentColor" stroke-opacity=".6">
+    <rect x="35" y="42" width="112" height="34" rx="5"/><rect x="155" y="42" width="110" height="34" rx="5"/>
+    <rect x="35" y="82" width="112" height="34" rx="5"/><rect x="155" y="82" width="110" height="34" rx="5"/>
+  </g>
+  <text x="91" y="63" text-anchor="middle">Transaction log</text>
+  <text x="210" y="63" text-anchor="middle">Service-usage log</text>
+  <text x="91" y="103" text-anchor="middle">Field-agent notes</text>
+  <text x="210" y="103" text-anchor="middle">Customer feedback</text>
+  <path d="M108 126V178" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="116" y="156" fill-opacity=".7">ground truth stripped</text>
+
+  <rect x="345" y="14" width="820" height="104" rx="8" fill="none" stroke="currentColor" stroke-opacity=".6"/>
+  <text x="357" y="32" font-weight="600">Language model: Gemini (gemini-3.5-flash-lite) by default, Claude as alternative</text>
+  <text x="1153" y="32" text-anchor="end" fill-opacity=".7">no key or error: offline stand-in</text>
+  <g fill="none" stroke="currentColor" stroke-opacity=".6">
+    <rect x="519" y="44" width="150" height="50" rx="5"/><rect x="681" y="44" width="150" height="50" rx="5"/><rect x="1003" y="44" width="150" height="50" rx="5"/>
+  </g>
+  <text x="594" y="65" text-anchor="middle">Runs the check-in,</text><text x="594" y="81" text-anchor="middle">reads reasons</text>
+  <text x="756" y="65" text-anchor="middle">Proposes and words fixes;</text><text x="756" y="81" text-anchor="middle">a critic call reviews</text>
+  <text x="1078" y="65" text-anchor="middle">Diagnoses why a</text><text x="1078" y="81" text-anchor="middle">plan is behind</text>
+  <g fill="none" stroke="currentColor" stroke-opacity=".7">
+    <path d="M594 94V178" marker-start="url(#ar)"/><path d="M756 94V178" marker-start="url(#ar)"/><path d="M1078 94V178" marker-start="url(#ar)"/>
+  </g>
+  <text x="764" y="150" fill-opacity=".7">rules + critic</text><text x="764" y="164" fill-opacity=".7">check fit</text>
+  <text x="602" y="150" fill-opacity=".7">memory in prompt,</text><text x="602" y="164" fill-opacity=".7">rules check</text>
+
+  <!-- Row B: the seven agents -->
+  <g id="agents"></g>
+  <!-- week-4 loop: Analyst back to Operator -->
+  <path d="M1040 180C1040 146 958 146 958 178" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="999" y="140" text-anchor="middle" font-weight="500">behind twice: re-plan</text>
+
+  <!-- Row C: memory, the shared foundation -->
+  <rect x="23" y="320" width="1142" height="112" rx="8" fill="none" stroke="currentColor" stroke-opacity=".45"/>
+  <text x="35" y="340" font-weight="600">Memory: one SQLite file. Checkpoint after every step and action; a summary goes into every prompt</text>
+  <g id="mem"></g>
+  <g fill="none" stroke="currentColor" stroke-opacity=".45">
+    <path d="M108 272V318" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M270 272V318" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M432 272V318" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M594 272V318" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M756 272V318" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M1078 272V290M1078 302V318" marker-end="url(#ar)"/>
+  </g>
+
+  <!-- Operator to guard, and the resume path back -->
+  <path d="M906 272V478" fill="none" stroke="#ff4f00" stroke-width="2" marker-end="url(#ao)"/>
+  <text x="900" y="462" text-anchor="end" fill="#ff4f00" font-weight="600">proposes action</text>
+  <path d="M1185 640V296H940V274" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+  <path d="M1155 640H1185M453 682V700H1185V640" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <text x="1176" y="470" text-anchor="middle" transform="rotate(-90 1176 470)" font-weight="500">answer, then resume from checkpoint</text>
+
+  <!-- Row D: permission guard (the accent) -->
+  <rect x="23" y="480" width="1142" height="100" rx="8" fill="#ff4f00" fill-opacity=".07" stroke="#ff4f00" stroke-width="2"/>
+  <text x="35" y="500" font-weight="600" fill="#ff4f00">Permission guard: default deny. The planner proposes, the guard decides.</text>
+  <g id="tiers"></g>
+
+  <!-- Row E: where actions land -->
+  <g fill="var(--card, #fff)" stroke="currentColor" stroke-width="1.5">
+    <rect x="35" y="608" width="268" height="74" rx="6"/>
+    <rect x="319" y="608" width="268" height="74" rx="6"/>
+    <rect x="603" y="608" width="552" height="74" rx="6"/>
+  </g>
+  <text x="47" y="630" font-weight="600">Outbox</text>
+  <text x="47" y="648">WhatsApp voice or IVR, up to 3 tries,</text>
+  <text x="47" y="664">then SMS, then field-agent queue</text>
+  <text x="331" y="630" font-weight="600">Entrepreneur</text>
+  <text x="331" y="648">Says yes (Done after an OK), edits</text>
+  <text x="331" y="664">or declines; answers keypad questions</text>
+  <text x="615" y="630" font-weight="600">Eko team or field agent</text>
+  <text x="615" y="648">Handoffs: peer calls, field visits, conflicts to verify,</text>
+  <text x="615" y="664">no phone or consent; blocked actions get a security review</text>
+  <g fill="none" stroke="currentColor" stroke-width="1.5">
+    <path d="M169 580V606" marker-end="url(#ar)"/>
+    <path d="M453 580V606" marker-end="url(#ar)" stroke-dasharray="4 3"/>
+    <path d="M737 580V606" marker-end="url(#ar)" stroke-dasharray="4 3"/>
+    <path d="M1021 580V606" marker-end="url(#ao)" stroke="#ff4f00" stroke-dasharray="4 3"/>
+  </g>
+  <text x="177" y="597">Done by the worker</text>
+  <text x="461" y="597">Suggested, waiting for OK</text>
+  <text x="745" y="597">Passed to a person</text>
+  <text x="1029" y="597" fill="#ff4f00">Not done</text>
+  <rect x="23" y="722" width="1142" height="56" rx="8" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-dasharray="5 4"/>
+  <text x="35" y="745" font-weight="600">Web apps (Streamlit, Vercel): read state and memory only, change nothing</text>
+  <text x="35" y="764">Decision trail per person · the who-acted labels above · inspectable memory · all 30 entrepreneurs on one page</text>
+  </g>
+</svg>
+    </div>
+    <figcaption>Solid arrows carry the main flow; dashed arrows mark steps that need a person. Labels on the arrows under the guard are the who-acted labels the web apps show. Besides the guard, three agents can ask a person directly: the Auditor sends unresolved conflicts to Eko, the Interviewer hands no-phone, no-consent or sensitive cases to a field agent, and the Planner asks the entrepreneur one keypad question when it is unsure why they are struggling.</figcaption>
+  </figure>
+</div></header>
+
+<section class="band" id="resume"><div class="wrap two">
+  <div>
+    <h2>Resume never repeats a finished action</h2>
+    <p>Every action carries an idempotency key, and a checkpoint is saved after each step. A crash or a wait for a person costs nothing already done.</p>
+  </div>
+  <ol class="steps">
+    <li><div><b>Load the checkpoint</b>: step, items and week, from memory.</div></li>
+    <li><div><b>For each planned action, check the idempotency key</b>, then take one branch.
+      <div class="br">
+        <div><b>Already done</b>Skip it. No duplicate message.</div>
+        <div><b>Needs approval</b>Open a handoff once, and send the person a specific question, the draft and why.</div>
+        <div class="g"><b>Allowed</b>Call the tool. If WhatsApp voice or IVR fails 3 times, use SMS, then the field-agent queue. Record done, then checkpoint.</div>
+      </div></div></li>
+    <li><div><b>Pause</b>: set status <code>WAITING_FOR_HUMAN</code> and save the checkpoint. Only the affected entrepreneur waits.</div></li>
+    <li><div><b>The person answers the handoff</b>, and the answer is written to memory.</div></li>
+    <li><div><b>Resume</b>: completed steps and actions are skipped.</div></li>
+  </ol>
+</div></section>
+
+<section class="band" id="model"><div class="wrap">
+  <h2>The model proposes, the rules decide</h2>
+  <p>Gemini and Claude get the same prompts, critic and rules. Each prompt carries the person’s profile, a summary of memory and the conversation so far. Forbidden tools are blocked whoever proposes them.</p>
+  <div class="scroll" style="margin-top:16px">
+  <table class="stack">
+    <thead><tr><th>Decision</th><th>The model may</th><th>The rules decide</th></tr></thead>
+    <tbody id="cl"></tbody>
+  </table>
+  </div>
+  <div class="note"><b>What has been tested.</b> A real game with <code>gemini-3.5-flash-lite</code> was played on 14 Dec and showed two problems (empty week-4 replies, options she could not pick); the fixes are checked with a fake Gemini and have not yet been re-run against the real model. Batch results (scenarios, 200 worlds, ablation) use the offline stand-in, which is not a language model. On Gemini’s free tier, “too many requests” is retried up to 5 times; a used-up daily quota switches to the stand-in. Keys come from <code>GEMINI_API_KEY</code> or <code>ANTHROPIC_API_KEY</code>, are held in memory only and never written to disk, logs or the outbox. The free tier may let Google use what is sent: fine for synthetic people, so use a paid key or Claude for real entrepreneurs.</div>
+</div></section>
+
+<section class="band" id="people"><div class="wrap">
+  <h2>A person is asked about one issue, and only that work waits</h2>
+  <div class="scroll" style="margin-top:16px">
+  <table class="stack">
+    <thead><tr><th>Situation</th><th>Who</th><th>Does the worker wait?</th></tr></thead>
+    <tbody id="pp"></tbody>
+  </table>
+  </div>
+</div></section>
+
+<section class="band" id="brief"><div class="wrap">
+  <h2>How each brief item is covered</h2>
+  <div class="scroll" style="margin-top:16px">
+  <table class="stack">
+    <thead><tr><th>Brief item</th><th>Where</th><th>How</th></tr></thead>
+    <tbody id="bf"></tbody>
+  </table>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">Sources: <code>docs/02_architecture.md</code>, <code>docs/11_gemini_personalisation_memory.md</code> and <code>README.md</code> on main in the eko-ai-worker repository. Short forms are explained in <code>01_design.md</code>.</div></footer>
+
+<script>
+{
+const ns='http://www.w3.org/2000/svg';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Agents: x = 35 + i*162, width 146
+const ag=[
+ ['Listener','Redacts PII, quarantines','injected instructions'],
+ ['Auditor','Weighs trust × age,','resolves or escalates'],
+ ['Strategist','Picks path, holdout of 2;','skips fixes that don’t fit','the person’s profile'],
+ ['Interviewer','Voice check-in, codes','reasons with COM-B'],
+ ['Planner','Reason to allowed fix;','outside reasons to Eko'],
+ ['Operator','Tools via the guard,','retry, fall back, hand off'],
+ ['Analyst','Weekly DiD vs holdout;','reviews at weeks 2, 4, 6;','re-plans if behind twice']];
+document.getElementById('agents').innerHTML=ag.map((a,i)=>{
+ const x=35+i*162,op=i===5;
+ return `<rect x="${x}" y="180" width="146" height="92" rx="6" fill="var(--card,#fff)" stroke="${op?'#ff4f00':'currentColor'}" stroke-width="${op?2:1.5}"/>`+
+  `<text x="${x+12}" y="204" font-size="13" font-weight="600">${i+1}  ${esc(a[0])}</text>`+
+  `<text x="${x+12}" y="232" font-size="11">${esc(a[1])}</text><text x="${x+12}" y="248" font-size="11">${esc(a[2])}</text>`+(a[3]?`<text x="${x+12}" y="264" font-size="11">${esc(a[3])}</text>`:'')+
+  (i<6?`<path d="M${x+146} 226H${x+160}" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)" fill="none"/>`:'');
+}).join('');
+
+// Memory stores; a gap at x 891..975 lets the Operator's lines pass
+const mm=[['Facts','source, trust, date',35],['Relations','barrier, COM-B, group',178],['Conversation','all said, redacted',321],['Episodes','history',464],['Action log','idempotency keys',607],['Handoffs','asks to people',750],['Checkpoints','where to resume',975]];
+document.getElementById('mem').innerHTML=mm.map(([n,d,x])=>{
+ const w=x===975?178:131;
+ return `<rect x="${x}" y="356" width="${w}" height="62" rx="5" fill="none" stroke="currentColor" stroke-opacity=".6"/>`+
+  `<text x="${x+12}" y="380" font-weight="600">${esc(n)}</text><text x="${x+12}" y="398" fill-opacity=".75">${esc(d)}</text>`;
+}).join('');
+
+// Guard tiers
+const tt=[['Auto','tips, check-ins, referrals',0],['Entrepreneur approval','customer message drafts',0],['Eko approval','peer calls, field visits',0],['Forbidden','credit, prices, contact export, bank data, Eko-funded rewards, messaging customers',1]];
+document.getElementById('tiers').innerHTML=tt.map(([n,d,f],i)=>{
+ const x=35+i*284,c=f?'#ff4f00':'currentColor';
+ const words=d.split(' '),lines=[];let l='';
+ for(const w of words){if((l+' '+w).trim().length>40){lines.push(l);l=w}else l=(l+' '+w).trim()}lines.push(l);
+ return `<rect x="${x}" y="510" width="268" height="62" rx="5" fill="${f?'#ff4f00':'var(--card,#fff)'}" fill-opacity="${f?.12:1}" stroke="${c}" stroke-opacity="${f?1:.6}"/>`+
+  `<text x="${x+12}" y="529" font-weight="600" fill="${f?'#ff4f00':'currentColor'}">${esc(n)}</text>`+
+  lines.map((t,j)=>`<text x="${x+12}" y="${545+j*13}" font-size="11.5">${esc(t)}</text>`).join('');
+}).join('');
+
+const rows=(id,data)=>{document.getElementById(id).innerHTML=data.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('')};
+
+rows('cl',[
+ ['What to ask next in a check-in','Yes, up to 4 questions (3 at week 4)','The cap; no questions about money control; no requests for numbers or OTPs'],
+ ['Which reasons the person gave','Propose up to 3 catalogue ids with a quote','Only catalogue ids accepted; COM-B code always from the catalogue; confidence capped'],
+ ['Which help to give','Pick 1 or 2 from the allowed list and word the message','The allowed list (fixes that target a stated reason); structural routing; who must approve'],
+ ['The message text','Write it, under 60 words','Redaction; 400-character cap; messages about loans, rewards, discounts, OTPs and similar are replaced by the template'],
+ ['Is the help right for this person?','A second, strict reviewer call rejects help that is generic, assumes things she lacks, ignores what she said, promises money or runs long','Profile checks run first (no market for someone who works from home, no WhatsApp on a keypad phone). Rejected help is rewritten at most twice, then dropped; if nothing is left, the rules’ own plan stands'],
+ ['Week 4: keep or swap','Propose a swap','Only swaps that target a reason the person gave; otherwise escalate to a field agent'],
+ ['Anything else (credit, prices, contacting customers)','<span class="no">No</span>','Forbidden tools are blocked whoever proposes them']]);
+
+rows('pp',[
+ ['A message that will reach their customers','Entrepreneur','Waits for that action only; everything else continues'],
+ ['It does not know why they are struggling, or got it wrong','Entrepreneur (one keypad question)','Waits for their plan only'],
+ ['No phone of their own','Eko field agent runs the check-in','Waits for that person only'],
+ ['No consent to messages','Eko field agent asks if they want support','Sends nothing to them'],
+ ['Family control of money mentioned','Eko field agent, in person and in private, if they want','Does not probe or store details'],
+ ['Sources disagree and trust is too close to call','Eko field team','Puts that entrepreneur on hold; the others continue'],
+ ['Credit, a peer’s time, a field visit, a reason outside their control','Eko team','Never decides itself'],
+ ['Week 4: not moving and no other fix fits','Eko field agent','Logs it; the run continues'],
+ ['Forbidden proposal or prompt injection','Eko team (security review)','Blocks; does not wait']]);
+
+rows('bf',[
+ ['4 Context and memory: collect, evaluate, retrieve, remember','<code>memory.py</code>, <code>agent.py</code> (Listener, Auditor)','Each fact has a source, a date and a trust weight (source trust × 0.5^(age/60 days)). <code>resolve()</code> returns clear, resolved by trust, outdated and ignored, or conflict for a person'],
+ ['Trustworthy vs outdated vs conflicting','<code>config.SOURCE_TRUST</code>, <code>Memory.resolve</code>','A 190-day-old note is ignored; “sales up” notes are overruled by logs and kept as a perception-gap insight; a fresh “I closed the shop” vs last week’s sales is too close to call, so a person is asked and only that entrepreneur waits'],
+ ['Not keeping unnecessary or sensitive data','<code>privacy.py</code>, <code>agent._add_barrier</code>, <code>agent._live_checkin</code>','Phone, account, Aadhaar-like and UPI strings are redacted before storage or any model call. Since 14 Dec, answers are stored, redacted, in a conversation table so later steps can personalise; anything about who controls the money is replaced by a note. Ground-truth columns are stripped before the worker sees the data. 0 PII strings found in memory in every scenario and in 248 interactive test games (checked before the conversation table was added)'],
+ ['5 Harness: tools, permissions','<code>tools.py</code>, <code>config.TOOL_PERMISSIONS</code>','Four tiers; an unknown tool is forbidden by default. The planner (rules, Gemini or Claude) proposes, the guard decides'],
+ ['State, failures, resume without repeating','<code>memory.checkpoints</code>, <code>memory.actions</code>','Checkpoint after every step and action; every action has an idempotency key; retries with channel fallback; a delivery failure opens a field-agent handoff'],
+ ['6 Inference and data','<code>llm.py</code>, <code>llm_tasks.py</code>, <code>gemini_rest.py</code>, <code>scenarios/compare_classifiers.py</code>','Keyword rules vs wider keyword rules vs naive Bayes vs the offline stand-in measured. Gemini by default, Claude as an alternative, offline stand-in with no key. <span class="no">Real Gemini comparison numbers pending</span> (<code>compare_classifiers.py --llm gemini</code> not yet run)'],
+ ['Structured, qualitative, semantic, relationships, history','One SQLite file','Structured = weekly metrics; qualitative = short redacted evidence; semantic = facts; relationships = HAS_BARRIER, CODED_AS (reason to COM-B code), IN_SEGMENT; history = episodes and actions'],
+ ['7 Coordination and people','<code>agent.py</code>, <code>humans.py</code>, <code>cli.py</code>, <code>play.py</code>','Sub-agents are plain functions with one job each, sharing memory, which keeps them debuggable. People get specific, answerable questions (approve this draft; press 1 to 8; verify this fact; is this what you meant?), and the worker resumes exactly where it stopped. In interactive mode a real person plays one entrepreneur. Web apps show a decision trail, who acted and the memory for each person']]);
+}
+</script>
+</body>
+</html>
