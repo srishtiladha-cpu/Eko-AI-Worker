@@ -7,8 +7,7 @@ const CARDS = {
   title: `<h1>A check-in with Sunita</h1>
     <p>Eko's AI worker owns one goal for 30 synthetic micro-entrepreneurs: win back repeat customers, lift flat sales, and bring people back to services they stopped using.</p>
     <p>Here a person plays <b>Sunita</b>, a home tailor in Uttar Pradesh, and types her answers in her own words. The video shows the worker <b>executing tasks</b>, <b>involving a human</b>, <b>measuring progress</b> and <b>handling failures</b>.</p>
-    <p class="warn">Recorded on the live site, eko-ai-worker.vercel.app, with Gemini (gemini-3.5-flash-lite) reading the answers. Sunita and all numbers are synthetic. Nothing real is sent.</p>
-    <p class="small">No voiceover: captions below explain each step.</p>`,
+    <p class="warn">Recorded on the live site, eko-ai-worker.vercel.app, with Gemini (gemini-3.5-flash-lite) reading the answers. Sunita and all numbers are synthetic. Nothing real is sent.</p>`,
   fail: `<h1>When things go wrong</h1><p>Next: the Results page, saved runs of the whole worker in which failures are made to happen on purpose.</p>
     <p class="warn">This part was recorded from a local copy of the same app code, because the editing machine could not reach the live site. The page shows the same saved results.</p>`,
   end: `<h1>Thank you</h1><p>Live app: <b>eko-ai-worker.vercel.app</b></p>
