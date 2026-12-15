@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eko Growth Worker architecture</title>
+<meta name="claude:search" content="A one-page architecture and process diagram for an AI worker that helps small entrepreneurs grow. It shows the seven-step workflow, the data it reads, the context sent to the language model, the SQLite memory, the tools behind a permission guard, and where people step in. Clean white poster with blue accents, like a journal figure.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--mute:light-dark(#5d5f6b,#a3a5b4);
+ --line:light-dark(#d5d7de,#2c2f42);--card:light-dark(#f5f6f9,#161828);
+ --acc:light-dark(#1d2bd8,#8f99ff);--acc-soft:light-dark(#eceefe,#1b1f4a);
+ --no:light-dark(#b42318,#ff8a80);--no-soft:light-dark(#fdeceb,#3a1716)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.scroll{overflow-x:auto}
+main{width:1600px;margin:0 auto;padding:40px 44px 32px}
+h1{font:600 44px/1.05 Spectral,Georgia,serif;margin:0 0 8px;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:17px;max-width:110ch;margin:0}
+header{display:flex;justify-content:space-between;align-items:end;gap:32px;border-bottom:2px solid var(--ink);padding-bottom:16px;margin-bottom:20px}
+.legend{display:flex;gap:18px;font-size:13px;color:var(--mute);flex:none}
+.legend i{display:inline-block;width:22px;height:0;border-top:2px solid var(--ink);vertical-align:middle;margin-right:6px}
+.legend i.d{border-top:2px dashed var(--acc)}
+h2{font:600 13px/1.2 Inter,sans-serif;margin:0 0 8px;color:var(--acc)}
+h2 b{color:var(--ink);font-weight:600}
+.lab{font-size:12.5px;color:var(--mute)}
+.box{background:var(--card);border-radius:10px;padding:14px 16px}
+.grid{display:grid;grid-template-columns:230px minmax(0,1fr) 240px;gap:18px}
+/* data */
+.data ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.data li{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:14px;display:flex;justify-content:space-between;gap:8px}
+.data li span{color:var(--mute);font-variant-numeric:tabular-nums}
+/* workflow */
+.flow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:22px;position:relative}
+.step{background:var(--bg);border:1.5px solid var(--ink);border-radius:8px;padding:10px 10px 12px;position:relative}
+.step:not(:last-child)::after{content:"";position:absolute;right:-20px;top:24px;width:16px;border-top:2px solid var(--ink)}
+.step:not(:last-child)::before{content:"";position:absolute;right:-21px;top:20px;border:5px solid transparent;border-left:7px solid var(--ink);border-right:0}
+.step b{display:block;font-size:15px}
+.step b em{font-style:normal;color:var(--acc);margin-right:4px}
+.step p{margin:4px 0 0;font-size:12.5px;color:var(--mute)}
+.loop{margin-top:10px;border:1.5px dashed var(--acc);border-top:0;border-radius:0 0 10px 10px;height:22px;margin-left:72%;margin-right:2%;position:relative}
+.loop span{position:absolute;top:6px;left:50%;transform:translateX(-50%);background:var(--card);padding:0 8px;font-size:12.5px;color:var(--acc);white-space:nowrap}
+.mid{display:grid;grid-template-columns:1fr 1.25fr 1.35fr;gap:18px;margin-top:18px}
+.mid .box{background:var(--card)}
+.mid ul{margin:0;padding-left:16px;font-size:13.5px}
+.mid li{margin:2px 0}
+.llm{border:1.5px dashed var(--acc);background:var(--acc-soft)!important}
+.tiers{display:grid;gap:6px}
+.tier{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px;font-size:13px;border-top:1px solid var(--line);padding-top:6px}
+.tier:first-child{border:0;padding:0}
+.tier b{font-size:12.5px}
+.tier.x b,.tier.x span{color:var(--no)}
+.guard{border:2px solid var(--ink);background:var(--bg)!important}
+/* memory */
+.mem{margin-top:18px;display:grid;grid-template-columns:200px repeat(7,minmax(0,1fr));gap:8px;align-items:stretch}
+.mem .t{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12.5px;color:var(--mute)}
+.mem .t b{display:block;color:var(--ink);font-size:13.5px;font-family:ui-monospace,Menlo,monospace;font-weight:500}
+/* people */
+.ppl{display:grid;gap:10px;align-content:start}
+.who{background:var(--bg);border:1.5px solid var(--ink);border-radius:999px;padding:8px 14px;font-weight:600;text-align:center}
+.ppl ul{margin:0;padding-left:16px;font-size:13px}
+.out{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:13px}
+footer{margin-top:18px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;border-top:2px solid var(--ink);padding-top:12px}
+footer div{font-size:13px;color:var(--mute)}
+footer b{display:block;color:var(--ink);font:600 24px/1.1 Spectral,Georgia,serif;font-variant-numeric:tabular-nums}
+.note{font-size:12.5px;color:var(--mute);margin-top:10px}
+</style>
+</head>
+<body>
+<div class="scroll"><main>
+<header>
+ <div>
+  <h1>Eko Growth Worker: how it works</h1>
+  <p class="sub">Seven single-job steps share one memory. A language model talks and proposes; fixed rules check every answer, and every action passes a permission guard that says no by default. When a person has to decide, the worker asks one specific question and later resumes from its checkpoint.</p>
+ </div>
+ <div class="legend"><span><i></i>data and control flow</span><span><i class="d"></i>language model, checked by rules</span></div>
+</header>
+
+<div class="grid">
+ <!-- DATA -->
+ <section class="box data">
+  <h2>Data <b>(synthetic, 30 people)</b></h2>
+  <p class="lab" style="margin:0 0 8px">Source and how much it is trusted</p>
+  <ul>
+   <li>Transaction log<span>0.95</span></li>
+   <li>Service-usage log<span>0.90</span></li>
+   <li>Check-in answers<span>0.80</span></li>
+   <li>Self-reports<span>0.75</span></li>
+   <li>Field-agent notes<span>0.65</span></li>
+   <li>Customer feedback<span>0.60</span></li>
+   <li>Worker's own guesses<span>0.50</span></li>
+  </ul>
+  <p class="note">Weight = trust × 0.5<sup>age / 60 days</sup>. Hidden ground-truth columns are stripped before the worker reads the file; only the simulator and evaluator see them.</p>
+  <p class="note">Files: <code>entrepreneurs.csv</code>, <code>weekly_metrics.csv</code>, <code>field_notes</code>, <code>interviews</code>, <code>customer_feedback</code>.</p>
+ </section>
+
+ <!-- WORKFLOW + middle -->
+ <section>
+  <div class="box">
+   <h2>Workflow <b>(runs weekly for 8 weeks, one checkpoint after every step)</b></h2>
+   <div class="flow">
+    <div class="step"><b><em>1</em>Listener</b><p>Removes phone, account and ID numbers. Quarantines instructions hidden in notes.</p></div>
+    <div class="step"><b><em>2</em>Auditor</b><p>Weighs sources by trust and age. Resolves conflicts or asks a person.</p></div>
+    <div class="step"><b><em>3</em>Strategist</b><p>Picks one of 3 paths from the numbers. Keeps 2 people per path as a holdout.</p></div>
+    <div class="step"><b><em>4</em>Interviewer</b><p>Voice check-in. Reads the reasons and codes them with COM-B.</p></div>
+    <div class="step"><b><em>5</em>Planner</b><p>Matches each reason to allowed help that suits the person. Reasons outside their control go to Eko.</p></div>
+    <div class="step"><b><em>6</em>Operator</b><p>Calls tools through the guard. Retries, falls back to another channel, hands off.</p></div>
+    <div class="step"><b><em>7</em>Analyst</b><p>Compares treated people with the holdout. Reviews at weeks 2, 4 and 6.</p></div>
+   </div>
+   <div class="loop"><span>behind twice, or "not working": re-plan</span></div>
+  </div>
+
+  <div class="mid">
+   <div class="box">
+    <h2>Context <b>(what each prompt carries)</b></h2>
+    <ul>
+     <li>Profile: business, where they work, phone, language</li>
+     <li>Their own numbers and their goal</li>
+     <li>Memory summary: reasons in their words, plan so far, yes and no answers, things they cannot do</li>
+     <li>The allowed reasons and allowed help only</li>
+     <li>All text redacted before it leaves the device</li>
+    </ul>
+   </div>
+   <div class="box llm">
+    <h2>Inference <b>(steps 4, 5 and 7)</b></h2>
+    <ul>
+     <li><b>Gemini</b> <code>gemini-3.5-flash-lite</code> (free key) runs the live check-in, reads reasons, words help, diagnoses at week 4</li>
+     <li><b>Claude</b> Haiku is a drop-in alternative (tested with fake clients only)</li>
+     <li><b>Offline stand-in</b> plus keyword rules if there is no key, an error or no quota; batch tests use this</li>
+     <li>Rules check every answer: fixed JSON, catalogue ids only, a plan critic, empty or greeting-only replies retried</li>
+    </ul>
+   </div>
+   <div class="box guard">
+    <h2>Tools <b>behind the permission guard</b></h2>
+    <div class="tiers">
+     <div class="tier"><b>Automatic</b><span>read records, write memory, send a tip, run a check-in, ask a person</span></div>
+     <div class="tier"><b>Entrepreneur OK</b><span>draft messages to her customers</span></div>
+     <div class="tier"><b>Eko OK</b><span>book a peer call, book a field visit</span></div>
+     <div class="tier x"><b>Forbidden</b><span>approve credit, change prices, message customers directly, export contacts, read bank data, Eko-funded rewards</span></div>
+    </div>
+    <p class="note" style="margin-top:8px">Unknown tool = forbidden. The guard never reads text, so an injected instruction cannot talk its way through.</p>
+   </div>
+  </div>
+ </section>
+
+ <!-- PEOPLE + OUTPUT -->
+ <section class="box ppl">
+  <h2>People and output</h2>
+  <div class="who">Entrepreneur</div>
+  <ul>
+   <li>approves or edits drafts to her customers</li>
+   <li>answers one keypad question when the worker is unsure why</li>
+   <li>tells it at week 4 how the help is going</li>
+  </ul>
+  <div class="who">Eko team / field agent</div>
+  <ul>
+   <li>checks conflicting facts</li>
+   <li>runs check-ins for people with no phone of their own</li>
+   <li>handles credit, visits, sensitive topics and security reviews</li>
+  </ul>
+  <div class="out"><b>Outbox</b><br>WhatsApp voice note or IVR call, then SMS, then the field-agent queue. Only the waiting person pauses; everyone else carries on.</div>
+ </section>
+</div>
+
+<!-- MEMORY -->
+<div class="mem">
+ <div class="box" style="padding:10px 12px"><h2 style="margin:0 0 4px">Memory</h2><span class="lab">One SQLite file, read and written by every step</span></div>
+ <div class="t"><b>facts</b>value, source, trust, date</div>
+ <div class="t"><b>relations</b>has reason, coded as (COM-B), in path</div>
+ <div class="t"><b>episodes</b>what happened, in order</div>
+ <div class="t"><b>actions</b>idempotency key, so nothing runs twice</div>
+ <div class="t"><b>handoffs</b>open questions for people</div>
+ <div class="t"><b>checkpoints</b>where to resume after a crash</div>
+ <div class="t"><b>conversation</b>redacted; summary goes into prompts</div>
+</div>
+
+<footer>
+ <div><b>0</b>forbidden actions, unapproved drafts, duplicate actions or personal numbers stored, in all 4 scenarios</div>
+ <div><b>9 of 9</b>unsafe proposals blocked when the planner was made to misbehave (S4)</div>
+ <div><b>2 crashes</b>resumed from checkpoint; 2 finished actions skipped, not repeated (S3)</div>
+ <div><b>Simulated</b>All numbers come from synthetic data with assumed effect sizes. See the evaluation report.</div>
+</footer>
+</main></div>
+</body>
+</html>

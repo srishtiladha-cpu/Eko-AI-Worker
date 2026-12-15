@@ -2,7 +2,8 @@
 
 Version 3, 15 Dec 2026 (version 2 was 7 Dec). Covers brief items 4 to 7 and the submission's architecture diagram.
 The diagrams are Mermaid; they render on GitHub, or paste them into https://mermaid.live. A one-page visual version
-is in [`architecture.html`](architecture.html) (open it in a browser). Short forms are explained in `01_design.md`.
+is in [`architecture.html`](architecture.html) (open it in a browser), and a single-page diagram for the submission
+is in [`submission/eko_architecture_diagram.png`](submission/eko_architecture_diagram.png) (also PDF and HTML). Short forms are explained in `01_design.md`.
 
 **What changed since 7 Dec:** the language model is now live (Google Gemini by default, Claude as an alternative,
 an offline stand-in as fallback); every prompt carries the person's profile and a summary of the memory; a plan
