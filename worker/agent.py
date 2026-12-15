@@ -1269,11 +1269,13 @@ class Worker:
                     self.state["items"][drop]["status"] = "retired"
                     self.state["items"][drop]["retired_week"] = R
                 keys.append(self._add_item(eid, pick, "adapt", R + 1))
-                why = ("you said it was not working and chose it from the options offered" if resp.get("chosen")
-                       and pick in resp["chosen"] else "you said you could not use it" + (" without a phone in the day" if "no_phone_daytime" in
+                why = (("you said it was not working and chose it from the options offered"
+                        if resp.get("working") is False else "you asked for other options and chose it from the list")
+                       if resp.get("chosen") and pick in resp["chosen"] else "you said you could not use it" + (" without a phone in the day" if "no_phone_daytime" in
                        self.state.get("constraints", {}).get(eid, []) else "") if unusable
                        else "you named a new reason" if new_reasons else "you said it was not working"
-                       if resp.get("working") is False else "your numbers were behind at week 2 and again at week 4")
+                       if resp.get("working") is False else "your numbers were behind at week 2 and again at week 4"
+                       if behind_twice else "it fits what you told me at the week-4 check-in")
                 lab = lambda iv: C.INTERVENTIONS[iv]["label"].split(",")[0].split(":")[0]
                 stopped = unusable + ([self.state["items"][drop]["iv"]] if drop else [])
                 sentence = (f"Week {R}: " + (f"changed plan from {' and '.join(repr(lab(x)) for x in stopped)} to '{lab(pick)}'"
