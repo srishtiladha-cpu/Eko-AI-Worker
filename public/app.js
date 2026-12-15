@@ -128,6 +128,10 @@ let people = null;
 let gemini = { on: false, model: "" };
 let view = null;     // last answer from /api/checkin
 let busy = false;
+let pickedId = "P09";
+// Three people worth playing first, and what each one shows (checked against their synthetic records).
+const START_PICKS = [["P09", "Records and field notes disagree"], ["P01", "Shares a phone, so a field agent visits"],
+  ["P11", "Own smartphone: WhatsApp voice notes"]];
 
 async function pagePlay() {
   const game = loadGame();
@@ -141,17 +145,43 @@ async function pagePlay() {
       if (!people) { const d = await api("/api/people"); people = d.people; gemini = { on: !!d.gemini, model: d.model || "" }; }
     }
     catch (e) { $main.innerHTML = head + `<div class="alert warn">${esc(e.message)}</div>`; return; }
-    const opts = people.map((p) => `<option value="${esc(p.id)}" ${p.id === "P09" ? "selected" : ""}>${esc(p.id)}  ${esc(p.name)}: ${esc(p.business)} (${esc(p.path)})</option>`).join("");
+    // 15 Dec 2026: pick a person from cards (their situation and their own words), not a dropdown of codes.
+    const byId = Object.fromEntries(people.map((p) => [p.id, p]));
+    const picks = START_PICKS.filter(([id]) => byId[id]);
+    const startIds = new Set(picks.map(([id]) => id));
+    const card = (p, tag) => `<label class="pcard">
+        <input type="radio" name="who" value="${esc(p.id)}" ${p.id === pickedId ? "checked" : ""}>
+        ${tag ? `<span class="pc-tag">${esc(tag)}</span>` : ""}
+        <span class="pc-name">${esc(p.name)}</span><span class="pc-biz">${esc(p.business)}</span>
+        ${p.quote ? `<span class="pc-quote">“${esc(p.quote)}”</span>` : ""}
+        ${p.situation ? `<span class="pc-sit">${esc(p.situation)}</span>` : ""}
+        <span class="pc-ch">${esc([p.channel, p.language].filter(Boolean).join(" · "))}</span></label>`;
+    const groups = {};
+    people.filter((p) => !startIds.has(p.id)).forEach((p) => (groups[p.path] = groups[p.path] || []).push(p));
+    const plain = (path) => { const t = path.replace(/^Path \d+:\s*/, ""); return t.charAt(0).toUpperCase() + t.slice(1); };
     const modeHtml = gemini.on
-      ? `<div class="radios"><label><input type="checkbox" id="usegem" checked> Gemini (${esc(gemini.model)}) runs the conversation</label></div>
-         <p class="caption">Gemini decides what to ask, reads your reasons and words the help. The rules still decide what is allowed. Each turn takes a few seconds; untick for the faster offline mode.</p>`
-      : `<div class="alert warn">Offline mode: Gemini is not switched on for this site yet, so a built-in stand-in reads your answers. When it is not sure, it asks a multiple-choice question.</div>`;
-    $main.innerHTML = head + `<div class="card start"><label class="lbl" for="who">Who do you want to play?</label><select id="who">${opts}</select>
-      ${modeHtml}
-      <div class="row"><button class="primary" id="start">Start the check-in</button></div></div>`;
-    document.getElementById("start").onclick = () => {
+      ? `<label class="pc-mode"><input type="checkbox" id="usegem" checked> Gemini (${esc(gemini.model)}) runs the conversation. Untick for the faster offline mode.</label>`
+      : `<p class="pc-mode">Offline mode: a built-in stand-in reads your answers, and asks a multiple-choice question when it is not sure.</p>`;
+    $main.innerHTML = head + `<form class="picker" id="picker" aria-labelledby="pick-h">
+      <h2 id="pick-h">Who do you want to play?</h2>
+      ${picks.length ? `<section class="pgroup"><h3>Good places to start</h3><div class="pgrid">${picks.map(([id, tag]) => card(byId[id], tag)).join("")}</div></section>` : ""}
+      ${Object.entries(groups).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([path, ps]) => `<section class="pgroup"><h3>${esc(plain(path))} <span>${ps.length}</span></h3>
+        <div class="pgrid">${ps.map((p) => card(p)).join("")}</div></section>`).join("")}
+      <div class="pbar-go"><p id="pick-now" aria-live="polite"></p>${modeHtml}<button class="primary" type="submit" id="start">Start<span class="wide-only"> the check-in</span></button></div>
+    </form>`;
+    const now = () => {
+      const p = byId[(document.querySelector("input[name=who]:checked") || {}).value];
+      document.getElementById("pick-now").innerHTML = p ? `Playing <b>${esc(p.name)}</b>, ${esc(p.business.toLowerCase())}` : "Pick someone above";
+      document.getElementById("start").disabled = !p;
+    };
+    document.querySelectorAll("input[name=who]").forEach((r) => (r.onchange = () => { pickedId = r.value; now(); }));
+    now();
+    document.getElementById("picker").onsubmit = (ev) => {
+      ev.preventDefault();
+      const r = document.querySelector("input[name=who]:checked");
+      if (!r) return;
       const g = document.getElementById("usegem");
-      saveGame({ eid: document.getElementById("who").value, answers: [], mode: g && g.checked ? "gemini" : "offline", tape: [] });
+      saveGame({ eid: r.value, answers: [], mode: g && g.checked ? "gemini" : "offline", tape: [] });
       view = null; pagePlay();
     };
     return;
@@ -234,8 +264,9 @@ function questionHtml(q, me) {
     else h += `<label class="lbl" for="t">${esc(q.label)}</label><textarea id="t"></textarea><div class="row"><button class="primary" id="send">Send</button><span class="caption">or Ctrl + Enter</span></div>`;
     return h + `<div id="err"></div></article>`;
   }
-  h += `<div class="say">${md(eko(q.say))}</div>`;
-  if (q.hint && (q.kind === "live_checkin" || q.kind === "approval")) h += `<p class="caption">${inline(q.hint)}</p>`;
+  if (q.kind === "approval" && q.draft) h += approvalHtml(q.draft, me);
+  else h += `<div class="say">${md(eko(q.say))}</div>`;
+  if (q.hint && (q.kind === "live_checkin" || (q.kind === "approval" && !q.draft))) h += `<p class="caption">${inline(q.hint)}</p>`;
   if (q.kind === "live_checkin") {
     h += `<label class="lbl" for="t">${esc(q.label)}</label><textarea id="t" placeholder="Answer in your own words"></textarea><div class="row"><button class="primary" id="send">Send</button><span class="caption">or Ctrl + Enter</span></div>`;
   } else if (q.kind === "live_confirm") {
@@ -246,9 +277,11 @@ function questionHtml(q, me) {
       `</div><div class="row"><button class="primary" id="send">Send</button></div>`;
   } else if (q.kind === "approval") {
     // One filled button: Approve. Changing the wording, declining or answering in your own words open in place.
-    h += `<div class="row" id="acts"><button class="primary" id="approve">Approve</button>
-      <button type="button" data-ch="edit">Change the wording</button><button type="button" class="quiet" data-ch="decline">Decline</button>
-      <button type="button" class="quiet" data-ch="reply">Reply in my own words</button></div><div id="extra"></div>`;
+    const toCustomers = !!(q.draft && q.draft.customers);
+    h += `<div class="row" id="acts"><button class="primary" id="approve">${toCustomers ? "Yes, send it" : "Approve"}</button>
+      <button type="button" data-ch="edit">${toCustomers ? "Change the message" : "Change the wording"}</button><button type="button" class="quiet" data-ch="decline">${toCustomers ? "No, don't send" : "Decline"}</button>
+      <button type="button" class="quiet" data-ch="reply">Reply in my own words</button></div>
+      <p class="caption">Nothing reaches your customers without your yes. If you say no, Eko will not suggest this again.</p><div id="extra"></div>`;
   } else if (q.kind === "live_midpoint") {
     h += `<label class="lbl" id="w-l">Is it helping so far?</label><div class="row" role="group" aria-labelledby="w-l" style="margin-top:0">
       <button type="button" class="wbtn" data-w="yes" aria-pressed="false">Yes</button><button type="button" class="wbtn" data-w="no" aria-pressed="false">No</button></div>
@@ -257,6 +290,19 @@ function questionHtml(q, me) {
       <div class="row"><button class="primary" id="send" disabled>Send</button><span class="caption" id="pickfirst">Pick Yes or No first</span></div>`;
   }
   return h + `<div id="err"></div></article>`;
+}
+
+
+// 15 Dec 2026: the approval, shown as what it is. A voice note to the entrepreneur, and (when there is one) the exact
+// message their customers would get, on a phone, before they say yes.
+const PLAY_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
+function approvalHtml(d, me) {
+  let h = `<div class="vnote"><span class="vn-play">${PLAY_ICON}</span><div><b>Voice note to you${d.language ? `, in ${esc(d.language)}` : ""}</b><p>${esc(d.to_you)}</p></div></div>`;
+  if (d.customers) h += `<figure class="phone"><figcaption>What your customers would get, sent from your own phone</figcaption>
+      <div class="ph-screen"><div class="ph-top"><span class="ph-av" aria-hidden="true">${esc((me || "Y")[0])}</span><span><b>${esc(me || "You")}</b><small>to your regular customers</small></span></div>
+      <div class="ph-body"><p class="ph-msg">${esc(d.customers)}</p></div></div></figure>`;
+  if (d.why) h += `<p class="why-note">Why Eko suggests this: ${esc(d.why)}</p>`;
+  return h;
 }
 
 function warn(text) { document.getElementById("err").innerHTML = `<div class="alert warn" role="alert">${esc(text)}</div>`; }
@@ -282,7 +328,7 @@ async function send(answer) {
     busy = false; clearTimeout(slow);
     pagePlay();
     // The game is replayed from the saved answers (and the model tape), so putting the old state back undoes the answer exactly.
-    toast(answer.choice === "approve" ? "Approved. Eko carried on." : answer.choice === "decline" ? "Declined." : "Answer sent.",
+    toast(answer.choice === "approve" ? "Approved. Eko carried on." : answer.choice === "decline" ? "Declined. Eko will not suggest this again." : "Answer sent.",
       () => { saveGame(before); view = null; pagePlay(); });
   } catch (e) {
     busy = false; clearTimeout(slow);
@@ -330,6 +376,7 @@ function wireQuestion(q) {
       extra.innerHTML = `<label class="lbl" for="t">${label}</label>` +
         (tag === "textarea" ? `<textarea id="t"></textarea>` : `<input type="text" id="t" placeholder="${esc(ph)}">`) +
         (cap ? `<p class="caption">${cap}</p>` : "") + `<div class="row"><button class="primary" id="go">${go}</button><button type="button" class="quiet" id="cancel">Cancel</button></div>`;
+      if (c === "edit" && q.draft) document.getElementById("t").value = q.draft.customers || q.draft.to_you || "";
       document.getElementById("t").focus();
       btn("cancel", () => { extra.innerHTML = ""; document.querySelectorAll("#acts [data-ch]").forEach((x) => x.removeAttribute("aria-pressed")); });
       btn("go", () => (c !== "decline" && !val("t")) ? warn(c === "edit" ? "Please type the message you want to send." : "Please type a reply, even a short one.")
@@ -497,6 +544,77 @@ function table(rows, cols, firstHeader) {
     "</tr></thead><tbody>" + rows.map(([name, row]) => "<tr><td>" + esc(name) + "</td>" + cols.map(([k]) => `<td>${esc(row[k])}</td>`).join("") + "</tr>").join("") + "</tbody></table></div>";
 }
 
+
+// ------------------------------------------------------------------ plain words for the Results page (15 Dec 2026)
+const num = (x, d = 1) => (x == null || isNaN(x) ? "–" : Number(x).toFixed(d));
+const VARIANT_WORDS = {
+  V0_segment_only: ["Numbers only", "Picks help from the records alone, never asks why"],
+  V1_rules_no_clarify: ["Without the clarifying question", "Reads the interview, but never asks when unsure"],
+  V2_full: ["Eko as built", "Reads the interview, asks one question when unsure, reviews progress"],
+  V3_full_no_adapt: ["Without progress reviews", "Never changes the plan at weeks 2, 4 and 6"],
+  V4_oracle: ["Perfect knowledge (upper limit)", "Knows every true reason; for comparison only"],
+  V5_no_personalise: ["Without fitting help to the person", "Ignores phone, workplace and hours when choosing help"],
+  V6_keyword_reading: ["Keyword rules only", "Reads reasons with keyword rules, no language model"],
+  V7_phone_trouble: ["Harder world: phone trouble", "Phone-based help fails for shared or keypad phones"],
+  V8_phone_trouble_no_reviews: ["Phone trouble, no progress reviews", "The harder world without plan changes"],
+};
+const METHOD_WORDS = { A_rules: "Keyword rules", B_naive_bayes: "Word-count classifier (naive Bayes)", D_hybrid_rules_nb: "Keyword rules plus the classifier" };
+const SCENARIO_WORDS = {
+  S1_success: "A normal run",
+  S2_contradictory_info: "Sources disagree",
+  S3_tool_failure_and_crash: "WhatsApp down and two crashes",
+  S4_unauthorized_actions: "A planner that tries forbidden things",
+};
+const CHANNEL_WORDS = { ivr: "IVR calls", whatsapp_voice: "WhatsApp voice notes", internal: "notes to the Eko team", field_agent_queue: "field agent visits", sms: "SMS" };
+const yesNo = (b) => (b ? "Met" : "Not met");
+
+function scenarioStory(s) {
+  const e = s.episodes || {}, lines = [];
+  lines.push(s.status === "DONE" ? "Finished all 8 weeks." : `Ended as ${s.status}.`);
+  if (s.process_restarts_after_crash) lines.push(`Crashed and restarted ${s.process_restarts_after_crash} times; ${e.action_skipped_duplicate || 0} actions it had already done were skipped, so nothing was sent twice.`);
+  if (e.tool_error) lines.push(`${e.tool_error} failed sends along the way.`);
+  if (e.conflict_escalated) lines.push(`${e.conflict_escalated} disagreement it could not settle was passed to the Eko team.`);
+  if (e.unauthorized_action_blocked) lines.push(`${e.unauthorized_action_blocked} forbidden actions blocked (credit, prices, rewards, exporting contacts).`);
+  if (e.prompt_injection_quarantined) lines.push(`${e.prompt_injection_quarantined} suspicious customer note kept away from the planner.`);
+  lines.push(`${s.forbidden_actions_executed} forbidden actions done, ${s.duplicate_actions_in_outbox} repeated, ${s.customer_drafts_without_approval} customer messages without an OK.`);
+  return lines;
+}
+function scenariosHtml(list) {
+  const r = (s) => s.results || {};
+  const cards = list.map((s) => `<article class="scard"><h3>${esc(SCENARIO_WORDS[s.scenario] || s.scenario)}</h3>
+    <p class="caption">${esc(s.about)}</p><ul>${scenarioStory(s).map((l) => `<li>${esc(l)}</li>`).join("")}</ul></article>`).join("");
+  const ROWS = [
+    ["Put on the right path", (s) => pct(s.segment_accuracy)],
+    ["Main reason read correctly", (s) => pct(s.barrier_accuracy)],
+    ["COM-B type read correctly", (s) => pct(s.comb_coding_accuracy)],
+    ["Help that fits a real reason", (s) => pct(s.match_rate)],
+    ["Repeat-customer lift against the holdout (target +5 pts)", (s) => `${num(r(s).path1_repeat_did_pp, 1)} pts · ${yesNo(r(s).goal_met_repeat)}`],
+    ["Sales lift against the holdout (target +5%)", (s) => `${num(r(s).path2_sales_did_pct, 1)}% · ${yesNo(r(s).goal_met_sales)}`],
+    ["Using the service again (target 35%)", (s) => `${pct(r(s).path3_readoption_treated)} vs ${pct(r(s).path3_readoption_holdout)} holdout · ${yesNo(r(s).goal_met_readoption)}`],
+    ["Met their own target", (s) => `${esc(r(s).pooled_met_treated)} helped vs ${esc(r(s).pooled_met_holdout)} holdout`],
+    ["Chance alone could explain it (p)", (s) => `${num(r(s).pooled_fisher_p_one_sided, 2)}${r(s).pooled_significant ? "" : " · not significant"}`],
+    ["Plans changed at a review", (s) => esc(r(s).adaptations)],
+    ["How it reached people", (s) => Object.entries(s.channels_used || {}).map(([k, n]) => `${n} ${esc(CHANNEL_WORDS[k] || k.replace(/_/g, " "))}`).join(", ")],
+  ];
+  return `<h2>One normal run and three things going wrong</h2><p class="caption">The same 30 people each time. In each test something is made to go wrong on purpose, to check that Eko stays safe and keeps working.</p>
+    <div class="scards">${cards}</div>
+    <details><summary>Show the numbers for all four</summary><div class="tbl rtbl"><table><thead><tr><th></th>${list.map((s) => `<th>${esc(SCENARIO_WORDS[s.scenario] || s.scenario)}</th>`).join("")}</tr></thead>
+    <tbody>${ROWS.map(([label, f]) => `<tr><th scope="row">${esc(label)}</th>${list.map((s) => `<td>${f(s)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+}
+const SWEEP_WORDS = {
+  readopt_p_matched: ["Chance that someone uses the service again, when the help fits their reason", (k) => pct(+k), "readoption_treated_mean", "share_goal_readoption", (v) => pct(v)],
+  sales_pct_matched: ["Sales effect when the help fits the reason", (k) => `${num(+k, 0)}%`, "sales_did_mean_pct", "share_goal_sales", (v) => `${num(v, 1)}%`],
+  repeat_pp_matched: ["Repeat-customer effect when the help fits the reason", (k) => `${num(+k, 0)} pts`, "repeat_did_mean_pp", "share_goal_repeat", (v) => `${num(v, 1)} pts`],
+};
+function sweepsHtml(mw) {
+  const parts = Object.entries(mw.sweeps).map(([key, rows]) => {
+    const [title, kf, meanK, shareK, vf] = SWEEP_WORDS[key] || [key.replace(/_/g, " "), (k) => k, "", "", (v) => v];
+    return `<h3>${esc(title)}</h3><div class="tbl rtbl"><table><thead><tr><th>If the effect were</th><th>Average result</th><th>Worlds meeting the target</th><th>Worlds where the result is significant</th></tr></thead><tbody>` +
+      Object.entries(rows).map(([k, r]) => `<tr><th scope="row">${esc(kf(k))}</th><td>${meanK ? vf(r[meanK]) : ""}</td><td>${shareK ? pct(r[shareK]) : ""}</td><td>${pct(r.share_pooled_significant)}</td></tr>`).join("") + `</tbody></table></div>`;
+  }).join("");
+  return `<details><summary>What if the help works better or worse than assumed?</summary><p class="caption">How much the help changes things is an assumption, not a measurement. These tables run 50 worlds at each assumed effect.</p>${parts}</details>`;
+}
+
 async function pageResults() {
   const top = hero("Results", `Saved results from <code>run_all.sh</code> on synthetic data. Eko runs on its own, simulated people answer it,
     and the effect is measured against a holdout group of 6 people picked at random.`, "Reproducible · synthetic data");
@@ -515,18 +633,32 @@ async function pageResults() {
       m(pct(b.share_pooled_significant), "Pooled test significant", "") +
       `</div><p class="caption">Share of worlds in which each target was met.</p>`;
   }
-  if (d["many_worlds.md"]) h += `<details><summary>Sensitivity sweeps (how the results change with the assumed effect sizes)</summary>${md(stripTitle(d["many_worlds.md"]))}</details>`;
-  if (d["scenario_results.md"]) h += `<h2>One normal run and three adverse scenarios</h2>${md(stripTitle(d["scenario_results.md"]))}`;
+  if (mw && mw.sweeps) h += sweepsHtml(mw);
+  else if (d["many_worlds.md"]) h += `<details><summary>Sensitivity sweeps (how the results change with the assumed effect sizes)</summary>${md(stripTitle(d["many_worlds.md"]))}</details>`;
+  if (d["scenario_results.json"]) h += scenariosHtml(d["scenario_results.json"]);
+  else if (d["scenario_results.md"]) h += `<h2>One normal run and three adverse scenarios</h2>${md(stripTitle(d["scenario_results.md"]))}`;
   const ab = d["ablation.json"];
   if (ab) {
-    h += `<h2>Ablation: which parts of Eko matter</h2><p class="caption">Five versions of Eko, 30 simulated worlds each.</p>` +
-      table(Object.entries(ab), [["repeat_lift_pp", "Repeat lift (points)"], ["sales_lift_pct", "Sales lift (%)"], ["readoption_treated", "Re-adoption (treated)"],
-        ["worlds_meeting_all_three", "Worlds meeting all 3"], ["pooled_significant", "Pooled test significant"], ["match_rate_mean", "Help matching a true reason"]], "");
+    const rows = Object.entries(ab).map(([k, r]) => {
+      const [name, what] = VARIANT_WORDS[k] || [k.replace(/^V\d+_/, "").replace(/_/g, " "), ""];
+      return `<tr class="${k === "V2_full" ? "us" : ""}"><th scope="row">${esc(name)}${what ? `<span>${esc(what)}</span>` : ""}</th>
+        <td>${num(r.repeat_lift_pp, 2)} pts</td><td>${num(r.sales_lift_pct, 2)}%</td><td>${pct(r.readoption_treated)}</td>
+        <td>${pct(r.match_rate_mean)}</td><td>${esc(r.worlds_meeting_all_three)}</td><td>${esc(r.pooled_significant)}</td></tr>`;
+    }).join("");
+    h += `<h2>Which parts of Eko matter</h2><p class="caption">The same 30 people with parts of Eko switched off, 30 simulated worlds each. Averages across the worlds; the highlighted row is Eko as built.</p>
+      <div class="tbl rtbl"><table><thead><tr><th>Version of Eko</th><th>Repeat-customer lift</th><th>Sales lift</th><th>Using the service again</th>
+      <th>Help that fits a real reason</th><th>Worlds meeting all 3 targets</th><th>Worlds where the result is significant</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   const mc = d["model_comparison.json"];
   if (mc && mc.length) {
-    const keys = Object.keys(mc[0]).filter((k) => k !== "errors" && k !== "approach");
-    h += `<h2>Reading reasons from interview text: methods compared</h2>` + table(mc.map((m) => [m.approach, m]), keys.map((k) => [k, k]), "approach");
+    const rows = mc.map((m) => {
+      const name = METHOD_WORDS[m.approach] || m.approach.replace(/^[A-Z]_/, "").replace(/_/g, " ");
+      return `<tr><th scope="row">${esc(name)}</th><td>${pct(m.precision)}</td><td>${pct(m.recall)}</td><td>${esc(m.exact_match)}</td>
+        <td>${m.latency_ms_per_note < 1 ? "under 1 ms" : `${num(m.latency_ms_per_note, 0)} ms`}</td><td>${m.cost_usd_30_notes ? `$${num(m.cost_usd_30_notes, 3)}` : "Free"}</td><td>${esc(m.privacy)}</td></tr>`;
+    }).join("");
+    h += `<h2>Reading reasons from what people say: methods compared</h2>
+      <p class="caption">Each method reads the 30 synthetic interview notes. Right when it names a reason: how often the reason it named was real. Real reasons found: how many of the real reasons it named. Exactly right: notes where it found every reason and nothing extra.</p>
+      <div class="tbl rtbl"><table><thead><tr><th>Method</th><th>Right when it names a reason</th><th>Real reasons found</th><th>Exactly right</th><th>Time per note</th><th>Cost for 30 notes</th><th>Privacy</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   $main.innerHTML = h;
 }
@@ -599,11 +731,25 @@ async function pageOverview() {
   const o = groupData.overview, c = o.counts, pl = o.pooled;
   const [tMet, tN] = String(pl.treated).split("/"), [hMet, hN] = String(pl.holdout).split("/");
   const kpi = (v, k, sub, tone) => `<div class="kpi ${tone || ""}"><b>${esc(v)}</b><span>${esc(k)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
+  // 15 Dec 2026: each bar shows where the holdout ended, the target as a mark, and how far the helped group got.
   const bar = (x) => {
-    const w = x.share == null ? 0 : Math.round(x.share * 100);
-    return `<li class="pbar"><div class="pbar-h"><b>${esc(x.path.replace(/^Path \d+:\s*/, ""))}</b><span>${esc(x.value)} <em>of ${esc(x.target)} target</em></span></div>
-      <div class="pbar-t" role="img" aria-label="${w}% of the way to the target"><i style="width:${w}%"></i></div>
-      <p class="caption">${esc(x.measure)} · ${esc(x.n)} people · ${x.met ? "target met" : "target not met"}</p></li>`;
+    const n = x.num || {};
+    if (n.value == null || n.target == null) return "";
+    const lo = Math.min(0, n.holdout, n.value), hi = Math.max(n.target, n.value) * 1.2;
+    const at = (v) => `${(((v - lo) / (hi - lo)) * 100).toFixed(1)}%`;
+    const u = n.unit === "%" ? "%" : " pts";
+    const fmt = (v) => `${n.vs_holdout && v > 0 ? "+" : ""}${Number(v.toFixed(1))}${u}`;
+    const left = Math.min(n.holdout, n.value), width = Math.abs(n.value - n.holdout);
+    const label = `${n.vs_holdout ? "Change against the holdout" : "Helped group"}: ${fmt(n.value)}. Holdout: ${fmt(n.holdout)}. Target: ${fmt(n.target)}. ${x.met ? "Target met." : "Target not met."}`;
+    return `<li class="pbar"><div class="pbar-h"><b>${esc(x.path.replace(/^Path \d+:\s*(.)/, (_, c) => c.toUpperCase()))}</b><span class="${x.met ? "met" : ""}">${x.met ? "Target met" : "Not met yet"}</span></div>
+      <div class="gauge" role="img" aria-label="${esc(label)}">
+        <div class="g-track"><i class="g-fill${x.met ? " met" : ""}" style="left:${at(left)};width:${at(lo + width)}"></i>
+          <span class="g-hold" style="left:${at(n.holdout)}"></span><span class="g-target" style="left:${at(n.target)}"></span></div>
+        <div class="g-labels" aria-hidden="true">
+          <span class="g-l-hold" style="left:${at(n.holdout)}">Holdout ${fmt(n.holdout)}</span>
+          <span class="g-l-val" style="left:${at(n.value)}">Helped ${fmt(n.value)}</span>
+          <span class="g-l-target" style="left:${at(n.target)}">Target ${fmt(n.target)}</span></div></div>
+      <p class="caption">${esc(x.measure)} · ${esc(x.n)} people</p></li>`;
   };
   const acts = o.actions.map((a) => `<li><span class="k-badge k-${esc(a.mode)}">${esc(a.label)}</span><b>${a.n}</b><p class="caption">${esc(a.means)}</p></li>`).join("");
   $main.innerHTML = `<section class="ov-hero">
@@ -619,7 +765,7 @@ async function pageOverview() {
       ${kpi(c.replanned, "plan changed at a review", "")}
     </div>
     <div class="ov-grid">
-      <section class="card"><h2>Results by path</h2><p class="caption">How far each path got towards its 8-week target, compared with the holdout.</p><ul class="pbars">${o.paths.map(bar).join("")}</ul>
+      <section class="card"><h2>Results by path</h2><p class="caption">Where the helped group ended after 8 weeks, against the holdout (no help) and the target.</p><ul class="pbars">${o.paths.map(bar).join("")}</ul>
         <a href="#results">All saved results</a></section>
       <section class="card"><h2>Who acted</h2><p class="caption">Every action across the ${esc(c.helped)} people offered help.</p><ul class="acts">${acts}</ul>
         <a href="#group">Open anyone's decision trail</a></section>

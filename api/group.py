@@ -38,7 +38,13 @@ def overview(g):
     for x in res["paths"]:
         v, t = _num(x["value"]), _num(x["target"])
         share = max(0.0, min(1.0, v / t)) if v is not None and t else None
-        paths.append({**x, "share": share})
+        # 15 Dec 2026: numbers for the bar with a target mark and the holdout. Paths 1 and 2 are already a
+        # change against the holdout (so the holdout sits at 0); path 3 names both ("25% treated vs 0% holdout").
+        nums = [float(m) for m in re.findall(r"[-+]?\d+(?:\.\d+)?", str(x["value"]))]
+        hold = nums[1] if len(nums) > 1 else 0.0
+        unit = "%" if "%" in str(x["target"]) else " points"
+        paths.append({**x, "share": share, "num": {"value": v, "holdout": hold, "target": t, "unit": unit,
+                                                   "vs_holdout": len(nums) < 2}})
     return {
         "pooled": res["pooled"], "design": res["design"], "paths": paths,
         "counts": {"helped": len(treated), "holdout": n(lambda r: r["holdout"]),

@@ -300,3 +300,79 @@ a.btn.primary:hover { background: var(--plum-2); border-color: var(--plum-2); co
 .acts li .caption { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 1020px) { .ov-grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 760px) { .ov-hero { padding: var(--s5) var(--s4); } .kpi b { font-size: 2rem; } }
+
+/* ---------------------------------------------------------------- 15 Dec 2026: pick a person from cards */
+.picker h2 { margin-top: var(--s5); }
+.pgroup h3 { font-size: var(--fs-lg); margin: var(--s6) 0 var(--s3); display: flex; align-items: baseline; gap: var(--s2); }
+.pgroup:first-of-type h3 { margin-top: var(--s4); }
+.pgroup h3 span { font-size: var(--fs-sm); font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s3); }
+.pcard { position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--s4) var(--s4) var(--s3); background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; transition: border-color .15s var(--ease), box-shadow .15s var(--ease), background-color .15s var(--ease); }
+.pcard:hover { border-color: var(--line-2); box-shadow: 0 8px 22px rgba(75, 35, 70, .08); }
+.pcard input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pcard:has(input:focus-visible) { outline: 2px solid var(--lilac); outline-offset: 2px; }
+.pcard:has(input:checked) { border-color: var(--plum); box-shadow: 0 0 0 1px var(--plum), 0 10px 26px rgba(75, 35, 70, .10); background: #FFFDFB; }
+.pcard:has(input:checked)::after { content: ""; position: absolute; top: 14px; right: 14px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--plum) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FBF3EA' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.pc-tag { align-self: flex-start; margin-bottom: 6px; font-size: var(--fs-xs); font-weight: 700; color: var(--lilac-ink); background: var(--lilac-tint); border-radius: 999px; padding: 2px 10px; }
+.pc-name { font: 600 var(--fs-xl)/1.1 var(--display); color: var(--ink); padding-right: 26px; }
+.pc-biz { font-size: var(--fs-sm); color: var(--muted); }
+.pc-quote { margin-top: var(--s2); font-style: italic; font-weight: 500; font-size: var(--fs-md); line-height: 1.35; color: var(--plum); text-wrap: pretty; }
+.pc-sit { margin-top: 4px; font-size: var(--fs-sm); line-height: 1.4; color: #4E3C46; text-wrap: pretty; }
+.pc-ch { margin-top: auto; padding-top: var(--s3); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
+.pbar-go { position: sticky; bottom: var(--s4); z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s4); margin-top: var(--s5);
+  padding: var(--s3) var(--s3) var(--s3) var(--s5); background: var(--card); border: 1px solid var(--line-2); border-radius: 999px; box-shadow: 0 16px 40px rgba(62, 28, 58, .16); }
+.pbar-go p#pick-now { margin: 0; font-size: var(--fs-md); }
+.pbar-go button { margin-left: auto; }
+.pc-mode { margin: 0; flex-basis: 100%; order: 3; font-size: var(--fs-xs); color: var(--muted); }
+@media (min-width: 1021px) { .pc-mode { flex-basis: auto; order: 0; max-width: 46ch; } }
+@media (max-width: 760px) {
+  .pgrid { grid-template-columns: 1fr; }
+  .pbar-go { bottom: 84px; flex-wrap: nowrap; padding: var(--s2) var(--s2) var(--s2) var(--s4); }
+  .pbar-go p#pick-now { font-size: var(--fs-sm); line-height: 1.25; }
+  .pbar-go button { padding: 0 18px; white-space: nowrap; }
+  .pc-mode { display: none; }   /* the check-in panel says who reads the answers */
+}
+
+/* ---------------------------------------------------------------- 15 Dec 2026: bars with the holdout and the target */
+.pbar-h span { font-size: var(--fs-sm); font-weight: 700; color: var(--muted); }
+.pbar-h span.met { color: var(--mint-ink); }
+.gauge { position: relative; padding: 26px 0 26px; margin: 2px 0 2px; }
+.g-track { position: relative; height: 12px; border-radius: 6px; background: var(--sunk); }
+.g-fill { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: var(--lilac); }
+.g-fill.met { background: #2E9B6A; }
+.g-hold { position: absolute; top: -3px; width: 2px; height: 18px; margin-left: -1px; background: var(--muted); border-radius: 1px; }
+.g-target { position: absolute; top: -7px; width: 3px; height: 26px; margin-left: -1.5px; background: var(--plum); border-radius: 2px; }
+.g-labels span { position: absolute; font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; transform: translateX(-50%); }
+.g-l-target { top: 0; font-weight: 700; color: var(--plum); }
+.g-l-val { bottom: 0; font-weight: 700; color: var(--lilac-ink); }
+.g-l-hold { bottom: 0; color: var(--muted); transform: none !important; }
+
+/* ---------------------------------------------------------------- 15 Dec 2026: Results in plain words */
+.rtbl table { font-variant-numeric: tabular-nums; }
+.rtbl tbody th { text-align: left; font-weight: 700; background: var(--card); font-size: var(--fs-sm); color: var(--ink); }
+.rtbl tbody th span { display: block; font-weight: 400; font-size: var(--fs-xs); color: var(--muted); max-width: 34ch; }
+.rtbl tr.us th, .rtbl tr.us td { background: var(--lilac-tint); }
+.scards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); margin: var(--s4) 0; }
+.scard { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4) var(--s5); }
+.scard h3 { margin: 0 0 .3em; font-size: var(--fs-xl); }
+.scard ul { margin: var(--s3) 0 0; padding-left: 1.1em; }
+.scard li { margin: 4px 0; }
+@media (max-width: 760px) { .scards { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- 15 Dec 2026: the approval, as a voice note and a phone preview */
+.vnote { display: flex; gap: var(--s3); align-items: flex-start; margin: var(--s3) 0 var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r); background: var(--sunk); }
+.vn-play { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--plum); color: var(--cream); }
+.vnote b { display: block; font-size: var(--fs-xs); color: var(--muted); }
+.vnote p { margin: 2px 0 0; font-size: var(--fs-md); line-height: 1.45; }
+.phone { margin: var(--s4) 0; }
+.phone figcaption { font-weight: 700; font-size: var(--fs-sm); margin-bottom: var(--s2); }
+.ph-screen { max-width: 360px; border: 10px solid var(--plum); border-radius: 34px; overflow: hidden; background: #F3EDE5; box-shadow: 0 18px 40px rgba(62, 28, 58, .18); }
+.ph-top { display: flex; align-items: center; gap: var(--s2); padding: 12px 14px; background: var(--card); border-bottom: 1px solid var(--line); }
+.ph-top b { display: block; font-size: var(--fs-sm); line-height: 1.1; }
+.ph-top small { color: var(--muted); font-size: var(--fs-xs); }
+.ph-av { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--terra); color: var(--cream); font-weight: 700; }
+.ph-body { padding: 18px 14px 26px; display: flex; justify-content: flex-end; }
+.ph-msg { margin: 0; max-width: 85%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--mint-tint); color: #123D2A; font-size: var(--fs-md); line-height: 1.4; box-shadow: 0 1px 2px rgba(42, 26, 38, .08); }
+@media (max-width: 760px) { .wide-only { display: none; } }
