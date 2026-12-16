@@ -48,4 +48,4 @@ except Exception as e:
     sys.exit(1)
 print(f"   Yes: Claude answered in {time.time() - t0:.0f} s (model: {cli.model}).")
 print(f"   It read the reply as: {out.get('intent')}  (reason: {out.get('reason') or '-'}; concern: {out.get('concern')})")
-print("\nAll good. Start the page with:  python -m streamlit run streamlit_app.py")
+print("\nAll good. Play with Claude in the terminal:  python play.py P09 --llm=claude-cli")

@@ -64,29 +64,23 @@ All good.
 
 If it says "No", it also says what to do (see "If Claude is not answering" below).
 
-## 7. Start the web page
+## 7. Play with Claude
 
-`python -m streamlit run streamlit_app.py`
+`python play.py P18 --llm=claude-cli`
 
-Your browser opens the page (if not, open the `http://localhost:8501` address the terminal prints).
-Leave the terminal open while you use it; press Ctrl + C in it to stop.
+The game runs in the terminal. Claude reads your answers through Claude Code, with no API key. Add `--claude` to
+have Claude ask the questions too (slower). Leave the terminal open while you play; press Ctrl + C to stop.
 
-On the "Try a check-in" page:
-
-1. Under **Who reads your answers?** choose "Claude, through Claude Code signed in on this computer". It is
-   already chosen when Claude Code is found.
-2. Optional: switch on **Let Claude run the whole conversation** to have Claude ask the questions too (slower).
-3. Pick someone (for example P18, Imran) and click **Start the check-in**.
+The web page (`python -m streamlit run streamlit_app.py`, then open `http://localhost:8501`) is the same page as
+the Vercel site since 16 Dec 2026. It offers Gemini (when `GEMINI_API_KEY` is in `.streamlit/secrets.toml`) or the
+offline stand-in, not Claude Code.
 
 ## 8. How to tell Claude is being used, not the stand-in
 
-* Under the person's description there is a **Claude check** box. After your first answer it turns **green**
-  ("Claude answered 3 time(s) so far") when Claude really answered, and **orange** when the offline stand-in had
-  to answer, with the reason.
-* After each approval reply, a note says who read it: "How the worker read your reply **(Claude)**" or
-  "**(the offline stand-in)**".
-* At the end, the result says how many times Claude answered.
-* Each Claude answer takes a few seconds, so the spinner stays a little longer than before.
+* At the start the game prints "Claude reads your answers (..., through Claude Code on this computer, no API key)".
+* After each approval reply it prints who read it: "how the worker read it (Claude)" or "(offline stand-in)".
+* If Claude could not answer, it says so, with the reason, and the offline stand-in reads that answer instead.
+* Each Claude answer takes a few seconds.
 
 ## If Claude is not answering
 
@@ -94,9 +88,9 @@ On the "Try a check-in" page:
 |---|---|
 | `claude` "not found" or "not recognized" | Close the terminal and open a new one. Still not found: run the install command from step 2 again. |
 | "not signed in", "Authentication error", "log in" | Run `claude`, sign in in the browser, type `/exit`, then `python check_claude.py` again. |
-| "did not answer within 120 seconds" | Check your internet. Or allow longer: Windows `$env:EKO_CLAUDE_TIMEOUT=240`, Mac `export EKO_CLAUDE_TIMEOUT=240`, in the same terminal before starting the page. |
+| "did not answer within 120 seconds" | Check your internet. Or allow longer: Windows `$env:EKO_CLAUDE_TIMEOUT=240`, Mac `export EKO_CLAUDE_TIMEOUT=240`, in the same terminal before starting the game. |
 | A usage-limit message | Your Claude plan's limit was reached; it resets later. The demo keeps working with the stand-in meanwhile. |
-| The page has no Claude option | The page could not find Claude Code. Stop it (Ctrl + C), check `claude --version` works in that same terminal, start it again. |
+| The game says Claude Code is not installed | Check `claude --version` works in that same terminal, then start the game again. |
 | Anything else | Run `claude -p "say hello"` to see Claude Code's own message, and send me a screenshot. |
 
 Whatever goes wrong, the demo never stops: the offline stand-in takes over and the page says so.

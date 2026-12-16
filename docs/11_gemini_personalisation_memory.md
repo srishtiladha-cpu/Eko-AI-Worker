@@ -32,8 +32,8 @@ reading reasons, reading a reply to "may I go ahead?", choosing a fix after a no
    * `python scenarios/compare_classifiers.py --llm gemini`: Gemini in the side-by-side comparison of readers.
    * `python scenarios/replan_demo.py --llm gemini`: the re-planning demo with Gemini reading the tailor's answers.
    * Web version (Streamlit): add `GEMINI_API_KEY = "your-key"` to `.streamlit/secrets.toml` (on your laptop) or to
-     the app's secrets (Streamlit Cloud). "Google Gemini" then appears under "Who reads your answers?", with a
-     switch to let Gemini run the whole conversation.
+     the app's secrets (Streamlit Cloud), or to the Vercel project's environment variables. The check-in then
+     offers "Gemini runs the conversation" next to the Start button (16 Dec 2026: the same page on both sites).
 
 **Model.** The default is `gemini-3.5-flash-lite`, a model on Google's current model list
 ([ai.google.dev/gemini-api/docs/models](https://ai.google.dev/gemini-api/docs/models), checked 14 Dec 2026) with a
