@@ -145,8 +145,8 @@ Rerun 11 Dec 2026. V0 and V1 now read answers through the language-model layer (
 fallback); on 6 Dec, with keywords only, they gave 1.8 / 2.7 points and match rates of 19% / 24%.
 
 What this says:
-1. **Asking one simple question was the biggest lever**: it took the match rate from 24% to 91% and
-   repeat lift from 2.7 to 4.3 points.
+1. **Asking one simple question was the biggest lever**: it took the match rate from 59% to 92% and
+   repeat lift from 3.5 to 4.3 points (V1 to V2; on 6 Dec, with keywords only, it was 24% to 91%).
 2. **Asking gets close to perfect knowledge** (V2 ≈ V4), so a better text reader could only make the
    batch run cheaper in questions, not more effective. Its value is fewer questions and a more natural
    conversation, which matters for adoption.
@@ -248,6 +248,7 @@ the real model at length. These were checked offline and with a fake Gemini only
 | Reasoning shown with internal codes | Live site, 14 Dec | Plain-language labels in the prompt and before display |
 | It was hard to see why the worker decided and whether it acted or only suggested | Reviewer feedback, 14 Dec | Decision trail per person, explicit COM-B to intervention link, all-30 page, inspectable memory, "who acted" labels (README, 14 Dec evening) |
 | Streamlit showed an import error after an update | Live site, 14 Dec | Needs a reboot from the Streamlit dashboard after code changes |
+| Week-4 result said "added ... because you said it was not working" when Sunita had said the drafts were helping and only asked for other options | Demo video, 15 Dec | Fixed 15 Dec: "not working" is recorded only when she says so; otherwise the result says she asked for other options and chose one. Test added in `test_context_and_followup.py`. The live sites need a redeploy to show it |
 | Vercel reported 0 tokens used with Gemini | Live site, 14 Dec | Calls are counted correctly; the token count is not confirmed fixed |
 
 ## 8. What to improve next (in order)

@@ -107,6 +107,10 @@ GREETING_WORDS = {"namaste", "namaskar", "namaskaar", "namaskaram", "pranam", "h
                   "good", "morning", "afternoon", "evening", "sat", "sri", "akal", "salaam", "vanakkam", "ram",
                   "didi", "behen", "bhai", "madam", "sir", "nomoskar", "and", "thank", "thanks", "you"}
 _YES_NO_QUESTION = re.compile(r"^(do|does|did|is|are|was|were|can|could|have|has|will|would|should|shall)\b", re.I)
+# 15 Dec 2026: what counts as "it is not working" in her own words, so that picking from the options after
+# saying the help IS working is not recorded as "she said it was not working".
+SAYS_NOT_WORKING = re.compile(r"\b(not (working|helping|useful)|didn'?t (work|help)|doesn'?t (work|help)|no use|useless|"
+                              r"(?<!not )bad|worse|nahi? (chal|ho)\w*|kaam nahi\w*|fayda nahi\w*)\b", re.I)
 ASKS_FOR_OPTIONS = re.compile(r"\b(options?|choices?|choose|pick|select|alternatives?|something else|what else|"
                               r"other (help|things?|ideas?|ways?)|suggest\w*|give me (a )?list|vikalp|kya (kar|karu|karun)|"
                               r"batao|bataiye)\b", re.I)
@@ -582,11 +586,17 @@ class ClaudeBrain:
             if picks:
                 chosen = [options[i - 1] for i in picks]
                 o = chosen[0]
-                return {"action": "finish", "working": False, "swap_to": o["id"], "message_to_entrepreneur": "",
+                # Only "not working" if she said so (or the list was shown because of it); asking for other
+                # options while the help is working is recorded as working.
+                said_bad = "Would one of these suit you better?" in last_q or any(
+                    SAYS_NOT_WORKING.search(t or "") for who, t in history if who != "assistant")
+                return {"action": "finish", "working": False if said_bad else True, "swap_to": o["id"],
+                        "message_to_entrepreneur": "",
                         "say": f"Thank you. We will switch to this: {o['label']}. I will send you the details, "
                                "and nothing goes to your customers without your OK.",
                         "reasoning": f"(rules) she picked option {picks[0]}, so the plan changes to it.",
-                        "summary": f"At week 4 the help was not working; she chose: {o['label']}.",
+                        "summary": (f"At week 4 the help was not working; she chose: {o['label']}." if said_bad
+                                    else f"At week 4 she asked for other options and chose: {o['label']}."),
                         "barriers": [{"id": c["reason"], "confidence": 0.8,
                                       "evidence": f"chose option {n}: {c['label']}"} for n, c in zip(picks, chosen)],
                         "chosen": [c["id"] for c in chosen]}

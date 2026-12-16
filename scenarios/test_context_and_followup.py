@@ -214,6 +214,12 @@ out, fake = play(CHECKIN + GAP + ["7"] + GAP + ["it is not working", "0"] + GAP 
 check("0. None of these" in out and "asked an Eko field agent" in flat(out),
       "'none of these' leads to a field-agent visit, and the result says so")
 
+print("\nWeek-4 follow-up: the drafts ARE helping, she still asks for options and picks one (15 Dec wording bug)")
+out, fake = play(CHECKIN + GAP + ["7"] + GAP + ["the drafts are helping", "what else can i do", "2"] + GAP * 3,
+                 midpoint="empty")
+check("you said it was not working" not in flat(out) and "you asked for other options and chose it" in flat(out),
+      "the result says she asked for other options, not that she said it was not working")
+
 print("\nCheck-in: context and diagnosis (bug 2)")
 out, fake = play(CHECKIN + GAP + ["1"]
                  + GAP + ["fine, it is going ok"] + GAP * 3, hypotheses=["care_time", "no_remote_ordering"])
