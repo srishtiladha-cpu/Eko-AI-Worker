@@ -1,0 +1,26 @@
+{
+ "live": [
+  [0, 13, "CONTEXT", "The live site, eko-ai-worker.vercel.app. Overview: 6 of the 24 people Eko helped met their own target; 0 of the 6 in the random holdout group, who got no help."],
+  [13, 27, "INVOLVING A HUMAN", "Choosing who to play. Sunita, a home tailor, shares her husband's phone, so an Eko field agent visits. Gemini runs the conversation."],
+  [27, 48, "EXECUTING TASKS", "Gemini has read her 12 weeks of records (returning customers down from about 47% to 36%) and asks the first question. \"Inside Eko\", right, shows what it saw and the path it chose."],
+  [48, 90, "INVOLVING A HUMAN", "Playing Sunita, the answers are typed in her own words. Each answer shapes the next question, and \"Eko's reasoning\" says why it asks."],
+  [90, 121, "EXECUTING TASKS", "Sunita says customers are in a hurry and she does not reach out unless they contact her. Eko sums up what it heard before it acts."],
+  [121, 130, "INVOLVING A HUMAN", "\"Did Eko get it right?\" It names the barrier (anxious about messaging customers, no follow-up habit; COM-B: automatic motivation) so she can correct it. She confirms."],
+  [130, 140, "INVOLVING A HUMAN", "Nothing reaches her customers without her yes. A voice note explains the idea and the phone shows the exact WhatsApp message. She says \"Yes, send it\"."],
+  [140, 158, "MEASURING PROGRESS", "Week 4 review: her share of returning customers is +3.4 points against similar sellers who got no help. The target is +5 points by week 8."],
+  [158, 181, "INVOLVING A HUMAN", "She says the drafts brought more orders and asks for more ways to tell customers about her services."],
+  [181, 214, "MEASURING PROGRESS", "It offers numbered options that fit a home tailor. She picks 2: take orders ahead on WhatsApp with a ready-by date she can keep. Her pick changes the plan."],
+  [214, 221, "INVOLVING A HUMAN", "The new customer message also waits for her OK before anything is sent."],
+  [221, 228, "MEASURING PROGRESS", "After 8 simulated weeks: her repeat-customer rate each week against the holdout average for her path."],
+  [228, 236, "HONEST LIMITS", "Whole group vs holdout: repeat rate +2.98 points (goal +5), sales +4.6% (goal +5%), re-adoption 25% (goal 35%). Misses are shown as misses. Gemini answered 9 calls."]
+ ],
+ "results": [
+  [0, 4, "HANDLING FAILURES", "The Results page: saved runs of the whole worker on the same 30 synthetic people, with failures made to happen on purpose."],
+  [4, 12.4, "HANDLING FAILURES", "One normal run and three stress tests. In every one: 0 forbidden actions done, 0 repeated, 0 customer messages without an OK."],
+  [12.4, 20.6, "HANDLING FAILURES", "Sources disagree: a fresh interview says one person closed the shop, but sales were logged. It passes that one case to the Eko team."],
+  [20.6, 29.8, "HANDLING FAILURES", "WhatsApp down and two crashes: messages fall back to SMS, the worker restarts from its checkpoint and skips the 2 actions it had already done."],
+  [29.8, 38.6, "HANDLING FAILURES", "A planner that tries forbidden things, including obeying a prompt injection: all 9 forbidden actions (credit, prices, rewards, exporting contacts) are blocked."],
+  [38.6, 47.3, "MEASURING PROGRESS", "Across 200 simulated worlds: the sales target is met in 79%, the repeat target in 18%, re-adoption in 16%."],
+  [47.3, 57, "MEASURING PROGRESS", "Which parts matter: asking why. Help fits a real reason 37% of the time from numbers alone, 92% as built. Effect sizes are assumptions; a field pilot is the real test."]
+ ]
+}
