@@ -178,19 +178,24 @@ if AppTest is None:
     print("(Streamlit is not installed: the Streamlit checks are skipped. pip install streamlit)")
 else:
     print("Streamlit")
-    os.environ["EKO_LLM"] = "mock"
+    # Since 16 Dec 2026 the Streamlit app shows the Vercel page (public/) and answers its /api/ requests
+    # with webapp/routes.py. Here a request is put where the page's bridge puts it, and the answer checked.
     at = AppTest.from_file(os.path.join(ROOT, "streamlit_app.py"), default_timeout=120).run()
-    at.sidebar.radio[0].set_value("All 30 entrepreneurs").run()
-    page = "".join(m.value for m in at.markdown)
-    check("k-tile" in page and "helped entrepreneurs met their own target" in page and "k-trail" in page,
-          "Streamlit, All 30: the cards, the group result and one person's trail")
-    at.sidebar.radio[0].set_value("Try a check-in").run()
-    at.button[0].click().run()
-    at.text_area[0].set_value(SAY)
-    next(b for b in at.button if b.label == "Send").click().run()
-    page = "".join(m.value for m in at.markdown)
-    mem = next((m.value for m in at.markdown if "Stored facts" in m.value), "")
-    check("k-trail" in page and "Who acted" in page and mem and PHONE not in mem,
+    check(not at.exception, "Streamlit: the app starts")
+
+    def ask(path, body=None):
+        ask.n = getattr(ask, "n", 0) + 1
+        at.session_state["eko"] = {"id": f"t{ask.n}", "path": path, "body": body}
+        at.run()
+        r = at.session_state["eko_reply"]
+        assert r["id"] == f"t{ask.n}", "the reply answers the request"
+        return r["status"], r["data"]
+    st_, d = ask("/api/group")
+    check(st_ == 200 and "k-tile" in d["tiles"] and "helped entrepreneurs met their own target" in d["summary"],
+          "Streamlit, All 30: the cards and the group result")
+    st_, d = ask("/api/checkin", {"eid": "P09", "answers": [{"kind": "live_checkin", "text": SAY}]})
+    check(st_ == 200 and "k-trail" in d["activity"]["html"]["why"] and "Who acted" in d["activity"]["html"]["legend"]
+          and PHONE not in d["activity"]["html"]["memory"],
           "Streamlit, check-in: the trail, the who-acted legend and the memory (phone hidden)")
 
 print(f"\n{ok} checks passed")

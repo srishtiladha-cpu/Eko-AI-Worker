@@ -139,11 +139,13 @@ logs or the outbox, and never sent to the browser. **Tested live:** Gemini, on S
 
 ## The two web apps
 
+Since 16 Dec 2026 both sites show the same page (`public/`), so the screens, flow, words and look are identical.
+
 | | Streamlit (main link) | Vercel (backup) |
 |---|---|---|
-| How it runs | One Python process keeps the game in memory | Short serverless functions keep nothing between clicks: the browser sends the answers so far, the server replays the game, and each Gemini answer travels on a "tape" so it is not asked again (`webapp/replay.py`, `webapp/tape.py`) |
-| Gemini | `google-genai` library | Google's REST API with the standard library (`worker/gemini_rest.py`) |
-| Shared | The worker itself, and `webapp/render.py`, which draws the decision trail, actions, memory and checks for both | |
+| The page | `public/` drawn as one full-window Streamlit component (`streamlit_app.py`); `public/bridge.js` passes each `/api/` request to Python | `public/` served as static files |
+| Who answers `/api/...` | `webapp/routes.py`, called from `streamlit_app.py` | `webapp/routes.py`, called from the functions in `api/` |
+| How the check-in runs | The same in both: the browser sends the answers so far, the server replays the game, and each Gemini answer travels on a "tape" so it is not asked again (`webapp/replay.py`, `webapp/tape.py`). Gemini through Google's REST API with the standard library (`worker/gemini_rest.py`) | |
 
 ## How each brief item is covered
 

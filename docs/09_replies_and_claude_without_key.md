@@ -41,9 +41,9 @@ running `claude` in a terminal. So there is **no API key**; use counts against y
 How to turn it on, on your own computer:
 
 1. Install Claude Code and run `claude` once to sign in.
-2. Then any of: pick "Claude, through Claude Code signed in on this computer" on the Streamlit page (it is the
-   default when Claude Code is found); `python play.py P18 --llm=claude-cli`; or set `EKO_LLM=claude-cli`.
-   Add `--claude` (or the "Let Claude run the whole conversation" switch) for Claude to run the whole
+2. Then `python play.py P18 --llm=claude-cli`, or set `EKO_LLM=claude-cli`. (Until 16 Dec 2026 the Streamlit page
+   offered this too; it now shows the same page as the Vercel site, which offers Gemini or offline.)
+   Add `--claude` for Claude to run the whole
    conversation the same keyless way. `EKO_CLAUDE_MODEL` chooses the model (default `haiku`, the fastest).
 
 What Claude does there: reads the reasons in your answers, reads your replies to "may I go ahead?", chooses a

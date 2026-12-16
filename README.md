@@ -40,7 +40,7 @@ unchanged. One renderer (`webapp/render.py`) makes the HTML for both apps, so th
    trail says which link applies, and flags any fix that is not a usual match (none in the normal run).
 3. **All 30 entrepreneurs** (new page): who is on which path, the main barrier and its COM-B component, the help, who
    acted, status, escalations, re-plans and each person's own result, with the treated-versus-holdout results on top.
-   Click anyone (Vercel) or pick them (Streamlit) for their full trail and memory. Built by
+   Click anyone for their full trail and memory. Built by
    `python scenarios/group_view.py` from the normal run (S1), so the numbers match the scenario results:
    6 of 24 helped met their own target against 0 of 6 in the holdout (p = 0.23, not significant).
 4. **Inspectable memory.** Per person: the facts stored (with source and trust), links, everything said, and what was
@@ -117,7 +117,8 @@ python scenarios/replan_demo.py --llm gemini             # the re-planning demo,
 ```
 
 * Web version: add `GEMINI_API_KEY = "..."` to `.streamlit/secrets.toml` (laptop) or the app's secrets (Streamlit
-  Cloud); pick "Google Gemini" under "Who reads your answers?" and switch on "Let Gemini run the whole conversation".
+  Cloud), or to the Vercel project's environment variables. The check-in then offers "Gemini runs the conversation"
+  next to the Start button.
 * Model: `gemini-3.5-flash-lite` by default (free tier, roomiest free quota). Set `GEMINI_MODEL=gemini-3.8-flash`
   (or `--model=gemini-3.8-flash`) for the bigger model, which allows far fewer free requests a day. Your exact limits
   are shown in AI Studio.
@@ -136,9 +137,9 @@ Step-by-step for your own laptop: [`docs/10_run_on_your_laptop.md`](docs/10_run_
 2. **A no is respected.** Before, a no stopped that one message, the reason was never read, and at week 4 the same
    idea could come back. Now the no is final, the reason is read, and the worker offers a different fix that answers
    it (and asks first). After two no's, or when nothing else fits, it asks an Eko field agent to talk with the person.
-3. **Claude with no API key.** `EKO_LLM=claude-cli` (or `python play.py P09 --llm=claude-cli`, or the choice on the
-   Streamlit page) uses Claude through Claude Code signed in on your computer (`claude -p`). It works where Claude
-   Code is installed and signed in, so on your laptop, not on Streamlit Cloud or Vercel. If Claude cannot answer,
+3. **Claude with no API key.** `EKO_LLM=claude-cli` (or `python play.py P09 --llm=claude-cli`) uses Claude through Claude Code signed in on your computer (`claude -p`). It works where Claude
+   Code is installed and signed in, so on your laptop in the terminal game. (Until 16 Dec 2026 the Streamlit page
+   offered it too; the page is now the same as the Vercel one, which offers Gemini or offline.) If Claude cannot answer,
    the offline stand-in does and the page says so. Checks: `python scenarios/test_replies.py` (47 checks, using a
    fake `claude` program; see the write-up for what was and was not run against real Claude).
 
@@ -178,32 +179,41 @@ and barriers outside the person's control go to the Eko team instead of being nu
 ## Try it in your browser
 
 **Live demo:** [https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/](https://eko-ai-worker-jgf4beh2eg4tu36rzv4ygt.streamlit.app/) (Streamlit Community Cloud, the main link).  
-**Backup:** [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/) (Vercel, same pages, Gemini mode when the owner has set the key).
+**Backup:** [https://eko-ai-worker.vercel.app/](https://eko-ai-worker.vercel.app/) (Vercel). Since 16 Dec 2026 both links show exactly the same page.
 
 The Streamlit app goes to sleep after some hours without visitors. If it shows a "wake up" button, click it and wait up to a minute, or use the Vercel backup, which does not sleep.
 
-- **Try a check-in:** pick a synthetic entrepreneur and answer the worker's questions in your own words, as in `play.py`.
-- **Results:** the saved results of the automatic runs below (scenarios, 200 simulated worlds, ablation, model comparison).
+- **Overview:** the headline result of one simulated run, results by path with the holdout and target marked, and who acted.
+- **Check-in:** pick a synthetic entrepreneur from the cards and answer the worker's questions in your own words, as in `play.py`.
+- **All 30:** every entrepreneur as a card; pick anyone for their decision trail and memory.
+- **Results:** the saved results of the automatic runs below, in plain words (scenarios, 200 simulated worlds, ablation, model comparison).
 
 Both web versions use Gemini (`gemini-3.5-flash-lite`) when the site owner has set `GEMINI_API_KEY`:
 in the Streamlit app's **Secrets**, and in the Vercel project's **Environment Variables**. Visitors are
 never asked for a key. With no key, both run in offline mode and say so on the page. At the week-4
 follow-up, answering that the help is not working brings 2 or 3 numbered options that fit the person
-(and 0 = none of these), with Gemini or offline. Claude mode appears only if the site owner adds
-`ANTHROPIC_API_KEY` to the app's secrets (see `.streamlit/secrets.toml.example`). To run the web version on your own computer:
+(and 0 = none of these), with Gemini or offline. To run the web version on your own computer:
 
 ```bash
 pip install -r requirements.txt
 streamlit run streamlit_app.py
 ```
 
-### Second web version, on Vercel
+### One page, two hosts (16 Dec 2026)
 
-The same two pages also run on Vercel (`vercel.json`, `api/`, `public/`, `webapp/replay.py`).
+The page itself is `public/` (`index.html`, `app.js`, the CSS). It asks for its data at `/api/...`, and
+`webapp/routes.py` answers. On Vercel the functions in `api/` call it. On Streamlit, `streamlit_app.py` shows the
+same `public/` folder as one full-window Streamlit component, and `public/bridge.js` passes each `/api/` request to
+Python, which answers with the same `webapp/routes.py`. So a change to `public/` or `webapp/` shows on both sites.
+After a change, the Streamlit app needs a reboot from its dashboard (share.streamlit.io, ⋮, Reboot).
+
+### How the check-in works without a server that remembers
+
+The page runs on Vercel (`vercel.json`, `api/`, `public/`, `webapp/replay.py`), and the Streamlit app works the same way.
 Vercel runs short serverless functions and keeps nothing between clicks, so the browser keeps the
 check-in as its list of answers and sends it with each click; the server replays the game from
 scratch (the worker is deterministic, about a second per click) and returns what to show next,
-with the same Worker activity panel as the Streamlit app (all simulated).
+with the Inside Eko panel (all simulated).
 Standard library only. Gemini mode (14 Dec 2026) calls Google's REST API with urllib
 (`worker/gemini_rest.py`); each model answer goes back to the browser on a "tape"
 (`webapp/tape.py`) and is sent again with the next click, so earlier turns are replayed, not asked
@@ -321,7 +331,7 @@ Interview text is redacted (phone and account numbers removed) before it is sent
 | `scenarios/` | Scenario runner, model comparison, 200 simulated worlds with sensitivity sweeps, ablation |
 | `data/personas.csv` | The 30-person mix (15 women, 15 men), exported from the persona spreadsheet |
 | `play.py` | Interactive mode: you play one entrepreneur and type the answers |
-| `streamlit_app.py`, `webapp/game.py` | Web version: the same interactive game and the saved results as a web page |
+| `streamlit_app.py`, `public/`, `webapp/` | Web version: the same page on Streamlit and Vercel (`public/`), answered by `webapp/routes.py` and `webapp/replay.py` |
 | `docs/` | **00 submission guide** (which file answers which required item); 01 design; 02 architecture and `architecture.html` (version 3, 15 Dec); 03 evaluation report (version 3, 15 Dec); 04 learning note; 05 personal contribution and AI use; 06 demo video script (version 3, 15 Dec); 07 interactive-mode review; 08 personal fixes, language-model layer and re-planning (11 Dec); 09 replies and Claude without a key, 10 run on your laptop (12 Dec); 11 Gemini, the plan critic and conversation memory (14 Dec); 12 concept note |
 
 ## Headline results (from `outputs/`, rerun 11 Dec 2026)

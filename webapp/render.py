@@ -1,9 +1,8 @@
 """HTML for the decision trail, the action labels, the memory panel and the whole-group view.
 
-One renderer for both web apps (added 14 Dec 2026): the Streamlit app puts this HTML on the page, and
-the Vercel functions send it to the browser, so the two show exactly the same thing. Styles: the k-*
-classes in webapp/theme.py (Streamlit) and public/style.css (Vercel). Every value is escaped.
-Output is single-line HTML on purpose: Streamlit's markdown would read indented lines as code.
+One renderer for the web page (added 14 Dec 2026): webapp/routes.py sends this HTML to the page in
+public/, which both the Vercel site and the Streamlit app show. Styles: the k-* classes in
+public/trail.css and public/porcelain.css. Every value is escaped. Output is single-line HTML.
 """
 from html import escape
 
